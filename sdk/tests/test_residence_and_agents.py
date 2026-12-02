@@ -1,0 +1,118 @@
+from __future__ import annotations
+
+import json
+
+import httpx
+import pytest
+
+from descript import (
+    Descript,
+    KeyPair,
+    NotFoundError,
+    UnsupportedBackendOperationError,
+    ValidationError,
+    format_agent_address,
+    normalize_residence,
+    parse_agent_address,
+    validate_residence,
+)
+
+
+def test_residence_normalization_and_address_formatting():
+    assert normalize_residence("  GetWell  ") == "getwell"
+    assert validate_residence("billing-bot-01") is True
+    assert format_agent_address("GetWell", "health.descript.id") == "getwell@health.descript.id"
+    assert parse_agent_address("GetWell@Health.Descript.Id") == ("getwell", "health.descript.id")
+
+    for bad in ("ab", "-start", "end-", "bad--dash", "admin", "descript", "bad@name", "x" * 64):
+        with pytest.raises(ValidationError):
+            normalize_residence(bad)
+
+    with pytest.raises(ValidationError):
+        parse_agent_address("no-domain-here")
+
+
+def test_agent_creation_never_sends_private_key_and_blocks_immutable_updates(deterministic_keypair: KeyPair):
+    sent_payloads: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and request.url.path == "/api/v1/agents":
+            body = json.loads(request.content.decode())
+            sent_payloads.append(body)
+            return httpx.Response(
+                201,
+                json={
+                    "id": "agent_123",
+                    "name": body["name"],
+                    "description": body.get("description"),
+                    "byteNetwork": body["byteNetwork"],
+                    "residence": "devtools.descript.id",
+                    "status": "active",
+                    "capabilities": body.get("capabilities", []),
+                    "publicMetadata": body.get("publicMetadata", {}),
+                    "createdAt": "2026-12-02T12:00:00Z",
+                    "updatedAt": "2026-12-02T12:00:00Z",
+                    "credentials": [],
+                },
+            )
+        if request.method == "PATCH" and request.url.path == "/api/v1/agents/agent_123":
+            body = json.loads(request.content.decode())
+            return httpx.Response(
+                200,
+                json={
+                    "id": "agent_123",
+                    "name": body.get("name", "Updated"),
+                    "description": body.get("description"),
+                    "byteNetwork": "developer-devtools",
+                    "residence": "devtools.descript.id",
+                    "status": "active",
+                    "capabilities": [],
+                    "publicMetadata": {},
+                    "createdAt": "2026-12-02T12:00:00Z",
+                    "updatedAt": "2026-12-02T12:01:00Z",
+                    "credentials": [],
+                },
+            )
+        if request.method == "GET" and request.url.path == "/api/v1/agents/missing":
+            return httpx.Response(
+                404,
+                json={"detail": {"error": "AGENT_NOT_FOUND", "message": "Agent not found"}},
+            )
+        return httpx.Response(500)
+
+    http = httpx.Client(base_url="http://testserver", transport=httpx.MockTransport(handler))
+    with Descript(
+        api_key="dsc_test",
+        base_url="http://testserver",
+        environment="development",
+        http_client=http,
+    ) as client:
+        agent, generated_kp = client.agents.create_with_generated_key(
+            name="Code Reviewer",
+            byte_network="developer-devtools",
+            capabilities=["code:review"],
+        )
+        assert agent.agent_id == "agent_123"
+        assert agent.byte_network == "developer-devtools"
+
+        # Ensure private key material never crossed the wire
+        raw_sent = json.dumps(sent_payloads[0])
+        assert generated_kp.export_private_key_base64() not in raw_sent
+        assert "private" not in raw_sent.lower()
+        assert sent_payloads[0]["publicKey"] == generated_kp.public_key
+
+        # Valid metadata update succeeds
+        updated = client.agents.update("agent_123", name="Code Reviewer v2", description="Updated desc")
+        assert updated.display_name == "Code Reviewer v2"
+
+        # Immutable fields MUST be rejected locally
+        for immutable_kw in ("residence", "byte_network", "byteNetwork", "network", "id"):
+            with pytest.raises(ValidationError, match="immutable"):
+                client.agents.update("agent_123", **{immutable_kw: "hacked"})  # type: ignore[arg-type]
+
+        # check_residence raises UnsupportedBackendOperationError rather than faking availability
+        with pytest.raises(UnsupportedBackendOperationError):
+            client.agents.check_residence("developer-devtools", "reviewer")
+
+        with pytest.raises(NotFoundError):
+            client.agents.get("missing")

@@ -1,0 +1,69 @@
+name: Release descript-sdk to PyPI
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Publish target ('testpypi' or 'pypi')"
+        required: true
+        default: "pypi"
+        type: choice
+        options:
+          - pypi
+          - testpypi
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and verify distributions
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies & verify checks
+        run: |
+          uv sync --group dev
+          uv run ruff check src tests examples
+          uv run mypy src
+          uv run pytest tests -v
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: descript-sdk-dist
+          path: sdk/dist/
+
+  publish:
+    name: Publish to ${{ inputs.target }} (Trusted Publishing)
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.target }}
+      url: ${{ inputs.target == 'testpypi' && 'https://test.pypi.org/p/descript-sdk' || 'https://pypi.org/p/descript-sdk' }}
+    permissions:
+      id-token: write
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: descript-sdk-dist
+          path: sdk/dist/
+
+      - name: Publish via PyPI Trusted Publishing (OIDC)
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: sdk/dist/
+          repository-url: ${{ inputs.target == 'testpypi' && 'https://test.pypi.org/legacy/' || 'https://upload.pypi.org/legacy/' }}

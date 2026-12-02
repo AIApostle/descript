@@ -5,8 +5,9 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from .crypto import KeyPair
-from .exceptions import AuthenticationError
+from .config import PRODUCTION_BASE_URL
+from .crypto.signing import PrivateKeyInput, coerce_signer
+from .exceptions import AuthenticationError, AuthorizationError, ExpiredChallengeError
 from .security import AgentClaims, DescriptSecurity
 
 
@@ -74,22 +75,18 @@ class A2AHandshakeResponse:
 
 
 class DescriptA2A:
-    """
-    Agent-to-Agent (A2A) Identification Protocol.
-    Allows two autonomous agents to mutually prove identity, network membership,
-    and active status over arbitrary communication channels (HTTP, WebSockets, gRPC, P2P).
-    """
+    """Agent-to-Agent (A2A) mutual cryptographic identification protocol."""
 
     def __init__(
         self,
         agent_id: str,
-        keypair: KeyPair,
+        keypair: PrivateKeyInput,
         network: str | None = None,
         *,
-        descript_base_url: str = "https://descript-ffch.onrender.com",
+        descript_base_url: str = PRODUCTION_BASE_URL,
     ) -> None:
         self.agent_id = agent_id
-        self.keypair = keypair
+        self.signer = coerce_signer(keypair)
         self.network = network
         self.security = DescriptSecurity(
             platform_domain=f"a2a:{agent_id}",
@@ -98,11 +95,10 @@ class DescriptA2A:
         )
 
     def create_hello(self) -> A2AHandshakeHello:
-        """Create a cryptographically signed Hello payload to introduce this agent to a peer."""
         now = int(time.time())
         nonce = secrets.token_hex(16)
         payload = f"descript-a2a-hello:{self.agent_id}:{self.network or ''}:{nonce}:{now}"
-        sig = self.keypair.sign(payload)
+        sig = self.signer.sign(payload, encoding="base64")
         return A2AHandshakeHello(
             agent_id=self.agent_id,
             network=self.network,
@@ -111,30 +107,35 @@ class DescriptA2A:
             signature=sig,
         )
 
+    def _prepare_hello_verification(
+        self,
+        hello: A2AHandshakeHello | dict[str, Any],
+        *,
+        max_age_seconds: int,
+    ) -> tuple[A2AHandshakeHello, str]:
+        if isinstance(hello, dict):
+            hello = A2AHandshakeHello.from_dict(hello)
+        now = int(time.time())
+        if abs(now - hello.timestamp) > max_age_seconds:
+            raise ExpiredChallengeError("Peer A2A hello message has expired or timestamp skewed")
+        if self.network and hello.network and hello.network != self.network:
+            raise AuthorizationError(
+                f"Peer agent belongs to network '{hello.network}', expected '{self.network}'"
+            )
+        payload = f"descript-a2a-hello:{hello.agent_id}:{hello.network or ''}:{hello.nonce}:{hello.timestamp}"
+        return hello, payload
+
     def verify_peer_hello(
         self,
         hello: A2AHandshakeHello | dict[str, Any],
         *,
         max_age_seconds: int = 60,
     ) -> AgentClaims:
-        """Agent B receives and verifies Agent A's Hello message."""
-        if isinstance(hello, dict):
-            hello = A2AHandshakeHello.from_dict(hello)
-
-        now = int(time.time())
-        if abs(now - hello.timestamp) > max_age_seconds:
-            raise AuthenticationError("Peer A2A hello message has expired or timestamp skewed")
-
-        if self.network and hello.network and hello.network != self.network:
-            raise AuthenticationError(
-                f"Peer agent belongs to network '{hello.network}', expected '{self.network}'"
-            )
-
-        payload = f"descript-a2a-hello:{hello.agent_id}:{hello.network or ''}:{hello.nonce}:{hello.timestamp}"
+        parsed, payload = self._prepare_hello_verification(hello, max_age_seconds=max_age_seconds)
         return self.security._verify_with_descript_sync(
-            agent_id=hello.agent_id,
+            agent_id=parsed.agent_id,
             canonical_message=payload,
-            signature=hello.signature,
+            signature=parsed.signature,
             required_scopes=None,
         )
 
@@ -144,34 +145,19 @@ class DescriptA2A:
         *,
         max_age_seconds: int = 60,
     ) -> AgentClaims:
-        """Asynchronously verify Agent A's Hello message."""
-        if isinstance(hello, dict):
-            hello = A2AHandshakeHello.from_dict(hello)
-
-        now = int(time.time())
-        if abs(now - hello.timestamp) > max_age_seconds:
-            raise AuthenticationError("Peer A2A hello message has expired or timestamp skewed")
-
-        if self.network and hello.network and hello.network != self.network:
-            raise AuthenticationError(
-                f"Peer agent belongs to network '{hello.network}', expected '{self.network}'"
-            )
-
-        payload = f"descript-a2a-hello:{hello.agent_id}:{hello.network or ''}:{hello.nonce}:{hello.timestamp}"
+        parsed, payload = self._prepare_hello_verification(hello, max_age_seconds=max_age_seconds)
         return await self.security._verify_with_descript_async(
-            agent_id=hello.agent_id,
+            agent_id=parsed.agent_id,
             canonical_message=payload,
-            signature=hello.signature,
+            signature=parsed.signature,
             required_scopes=None,
         )
 
     def respond_to_hello(self, hello: A2AHandshakeHello) -> A2AHandshakeResponse:
-        """Agent B produces a mutual signed proof back to Agent A."""
         now = int(time.time())
         nonce = secrets.token_hex(16)
-        # Binds B's signature to A's nonce and identity
         payload = f"descript-a2a-reply:{self.agent_id}:{hello.agent_id}:{hello.nonce}:{nonce}:{now}"
-        sig = self.keypair.sign(payload)
+        sig = self.signer.sign(payload, encoding="base64")
         return A2AHandshakeResponse(
             responder_agent_id=self.agent_id,
             peer_agent_id=hello.agent_id,
@@ -180,6 +166,26 @@ class DescriptA2A:
             signature=sig,
         )
 
+    def _prepare_response_verification(
+        self,
+        original_hello: A2AHandshakeHello,
+        response: A2AHandshakeResponse | dict[str, Any],
+        *,
+        max_age_seconds: int,
+    ) -> tuple[A2AHandshakeResponse, str]:
+        if isinstance(response, dict):
+            response = A2AHandshakeResponse.from_dict(response)
+        now = int(time.time())
+        if abs(now - response.timestamp) > max_age_seconds:
+            raise ExpiredChallengeError("Peer A2A response has expired or timestamp skewed")
+        if response.peer_agent_id != self.agent_id:
+            raise AuthenticationError(f"Peer response bound to wrong agent: '{response.peer_agent_id}'")
+        payload = (
+            f"descript-a2a-reply:{response.responder_agent_id}:{self.agent_id}:"
+            f"{original_hello.nonce}:{response.nonce}:{response.timestamp}"
+        )
+        return response, payload
+
     def verify_peer_response(
         self,
         original_hello: A2AHandshakeHello,
@@ -187,24 +193,13 @@ class DescriptA2A:
         *,
         max_age_seconds: int = 60,
     ) -> AgentClaims:
-        """Agent A verifies Agent B's reply, completing mutual identity verification."""
-        if isinstance(response, dict):
-            response = A2AHandshakeResponse.from_dict(response)
-
-        now = int(time.time())
-        if abs(now - response.timestamp) > max_age_seconds:
-            raise AuthenticationError("Peer A2A response has expired or timestamp skewed")
-
-        if response.peer_agent_id != self.agent_id:
-            raise AuthenticationError(
-                f"Peer response bound to wrong agent: '{response.peer_agent_id}'"
-            )
-
-        payload = f"descript-a2a-reply:{response.responder_agent_id}:{self.agent_id}:{original_hello.nonce}:{response.nonce}:{response.timestamp}"
+        parsed, payload = self._prepare_response_verification(
+            original_hello, response, max_age_seconds=max_age_seconds
+        )
         return self.security._verify_with_descript_sync(
-            agent_id=response.responder_agent_id,
+            agent_id=parsed.responder_agent_id,
             canonical_message=payload,
-            signature=response.signature,
+            signature=parsed.signature,
             required_scopes=None,
         )
 
@@ -215,23 +210,12 @@ class DescriptA2A:
         *,
         max_age_seconds: int = 60,
     ) -> AgentClaims:
-        """Asynchronously verify Agent B's reply, completing mutual identity verification."""
-        if isinstance(response, dict):
-            response = A2AHandshakeResponse.from_dict(response)
-
-        now = int(time.time())
-        if abs(now - response.timestamp) > max_age_seconds:
-            raise AuthenticationError("Peer A2A response has expired or timestamp skewed")
-
-        if response.peer_agent_id != self.agent_id:
-            raise AuthenticationError(
-                f"Peer response bound to wrong agent: '{response.peer_agent_id}'"
-            )
-
-        payload = f"descript-a2a-reply:{response.responder_agent_id}:{self.agent_id}:{original_hello.nonce}:{response.nonce}:{response.timestamp}"
+        parsed, payload = self._prepare_response_verification(
+            original_hello, response, max_age_seconds=max_age_seconds
+        )
         return await self.security._verify_with_descript_async(
-            agent_id=response.responder_agent_id,
+            agent_id=parsed.responder_agent_id,
             canonical_message=payload,
-            signature=response.signature,
+            signature=parsed.signature,
             required_scopes=None,
         )

@@ -1,23 +1,35 @@
 [project]
-name = "descript"
+name = "descript-sdk"
 version = "0.1.0"
-description = "Official Python SDK for the Descript AI Agent Identity & Bytecript Platform"
+description = "Official Python SDK for Descript AI Agent Identity and Authentication"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "AI_Apostle", email = "achasaviourikhamate@gmail.com" },
 ]
-keywords = ["ai-agents", "identity", "ed25519", "bytecript", "cryptography", "sdk"]
+keywords = [
+    "ai-agents",
+    "authentication",
+    "identity",
+    "ed25519",
+    "bytecript",
+    "cryptography",
+    "descript",
+    "sdk",
+]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Topic :: Security :: Cryptography",
+    "Typing :: Typed",
 ]
 dependencies = [
     "cryptography>=42.0.0",
@@ -25,15 +37,45 @@ dependencies = [
     "pydantic>=2.0.0",
 ]
 
+[project.optional-dependencies]
+dev = [
+    "mypy>=1.10.0",
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+    "ruff>=0.9.0",
+]
+
+[project.urls]
+Homepage = "https://trydescript.vercel.app"
+Repository = "https://github.com/AIApostle/descript"
+Documentation = "https://github.com/AIApostle/descript/tree/main/sdk"
+Issues = "https://github.com/AIApostle/descript/issues"
+
 [project.scripts]
 descript = "descript.cli:main"
 
 [build-system]
-requires = ["uv_build>=0.12.5"]
-build-backend = "uv_build"
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/descript"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src",
+    "/tests",
+    "/examples",
+    "/docs",
+    "/README.md",
+    "/LICENSE",
+    "/CHANGELOG.md",
+    "/.env.example",
+]
 
 [dependency-groups]
 dev = [
+    "mypy>=1.10.0",
     "pytest>=8.0.0",
     "pytest-asyncio>=0.24.0",
     "ruff>=0.9.0",
@@ -43,7 +85,22 @@ dev = [
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "integration: marks tests requiring an in-process or local Descript FastAPI backend",
+]
 
 [tool.ruff]
 line-length = 110
 target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unused_ignores = true
+warn_return_any = true
+disallow_untyped_defs = true
+packages = ["descript"]
+mypy_path = "src"

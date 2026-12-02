@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import re
 import time
-from typing import Generator, AsyncGenerator
+from collections.abc import AsyncGenerator, Generator
 
 import httpx
 
-from .crypto import KeyPair
+from .crypto.signing import PrivateKeyInput, coerce_signer
 from .security import format_challenge_payload
 
 
@@ -22,16 +22,7 @@ def _parse_www_authenticate(header_val: str) -> dict[str, str]:
 
 
 class DescriptAgentAuth(httpx.Auth):
-    """
-    HTTPX authentication handler for AI Agents.
-
-    Automatically handles HTTP 401 Descript challenges:
-    1. Intercepts 401 Unauthorized containing `WWW-Authenticate: Descript ...`
-    2. Parses realm (platform domain), challenge nonce, and parameters
-    3. Signs the canonical request with the Agent's Ed25519 KeyPair
-    4. Automatically replays the request with `X-Descript-Agent-Id`, `X-Descript-Signature`,
-       and `X-Descript-Timestamp` headers.
-    """
+    """HTTPX authentication handler for AI Agents responding to ``WWW-Authenticate: Descript`` challenges."""
 
     requires_request_body = True
     requires_response_body = True
@@ -39,13 +30,13 @@ class DescriptAgentAuth(httpx.Auth):
     def __init__(
         self,
         agent_id: str,
-        keypair: KeyPair,
+        keypair: PrivateKeyInput,
         *,
         default_challenge: str | None = None,
         default_platform_domain: str | None = None,
     ) -> None:
         self.agent_id = agent_id
-        self.keypair = keypair
+        self.signer = coerce_signer(keypair)
         self.default_challenge = default_challenge
         self.default_platform_domain = default_platform_domain
 
@@ -63,7 +54,7 @@ class DescriptAgentAuth(httpx.Auth):
             path=request.url.path,
             timestamp=now,
         )
-        sig = self.keypair.sign(canonical_msg)
+        sig = self.signer.sign(canonical_msg, encoding="base64")
         return {
             "X-Descript-Agent-Id": self.agent_id,
             "X-Descript-Signature": sig,
@@ -71,41 +62,31 @@ class DescriptAgentAuth(httpx.Auth):
             "X-Descript-Challenge": challenge,
         }
 
-    def sync_auth_flow(
-        self, request: httpx.Request
-    ) -> Generator[httpx.Request, httpx.Response, None]:
-        # Pre-emptively sign if default challenge provided
+    def sync_auth_flow(self, request: httpx.Request) -> Generator[httpx.Request, httpx.Response, None]:
         if self.default_challenge and self.default_platform_domain:
-            headers = self._build_auth_headers(
+            for k, v in self._build_auth_headers(
                 request, self.default_challenge, self.default_platform_domain
-            )
-            for k, v in headers.items():
+            ).items():
                 request.headers[k] = v
 
         response = yield request
 
-        # If challenged with 401 Descript, sign and replay once
         if response.status_code == 401:
             www_auth = response.headers.get("www-authenticate", "")
             if "Descript" in www_auth:
                 params = _parse_www_authenticate(www_auth)
                 challenge = params.get("challenge")
                 domain = params.get("realm") or request.url.host
-
                 if challenge:
-                    auth_headers = self._build_auth_headers(request, challenge, domain)
-                    for k, v in auth_headers.items():
+                    for k, v in self._build_auth_headers(request, challenge, domain).items():
                         request.headers[k] = v
                     yield request
 
-    async def async_auth_flow(
-        self, request: httpx.Request
-    ) -> AsyncGenerator[httpx.Request, httpx.Response]:
+    async def async_auth_flow(self, request: httpx.Request) -> AsyncGenerator[httpx.Request, httpx.Response]:
         if self.default_challenge and self.default_platform_domain:
-            headers = self._build_auth_headers(
+            for k, v in self._build_auth_headers(
                 request, self.default_challenge, self.default_platform_domain
-            )
-            for k, v in headers.items():
+            ).items():
                 request.headers[k] = v
 
         response = yield request
@@ -116,9 +97,7 @@ class DescriptAgentAuth(httpx.Auth):
                 params = _parse_www_authenticate(www_auth)
                 challenge = params.get("challenge")
                 domain = params.get("realm") or request.url.host
-
                 if challenge:
-                    auth_headers = self._build_auth_headers(request, challenge, domain)
-                    for k, v in auth_headers.items():
+                    for k, v in self._build_auth_headers(request, challenge, domain).items():
                         request.headers[k] = v
                     yield request

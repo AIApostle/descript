@@ -2,24 +2,22 @@ from __future__ import annotations
 
 import base64
 import binascii
+import contextlib
 import hashlib
-import json
 import os
 from pathlib import Path
-from typing import Any
 
-from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PrivateKey,
     Ed25519PublicKey,
 )
 
-from .exceptions import CryptographicError
-from .models import Bytecript
+from ..exceptions import CryptographicError
 
 
-def _decode_base64_flexible(data: str) -> bytes:
+def decode_base64_flexible(data: str) -> bytes:
+    """Decode standard or URL-safe base64 strings, tolerating omitted padding."""
     cleaned = data.strip()
     padding = "=" * (-len(cleaned) % 4)
     if "-" in cleaned or "_" in cleaned:
@@ -63,7 +61,7 @@ def parse_public_key_bytes(key_str: str) -> bytes:
             pass
 
     try:
-        decoded = _decode_base64_flexible(raw)
+        decoded = decode_base64_flexible(raw)
     except (binascii.Error, ValueError) as exc:
         raise CryptographicError("Public key format not recognized") from exc
 
@@ -86,75 +84,43 @@ def parse_public_key_bytes(key_str: str) -> bytes:
 
 
 def format_fingerprint(fingerprint_hex: str) -> str:
+    """Format a 64-char SHA-256 hex fingerprint into readable 8-character blocks."""
     return " ".join(fingerprint_hex[i : i + 8] for i in range(0, len(fingerprint_hex), 8))
 
 
 def compute_fingerprint(public_key: str | bytes) -> str:
+    """Compute SHA-256 hex fingerprint of raw Ed25519 public key bytes."""
     raw = public_key if isinstance(public_key, bytes) else parse_public_key_bytes(public_key)
     return hashlib.sha256(raw).hexdigest()
 
 
-def decode_signature(signature: str | bytes) -> bytes:
-    if isinstance(signature, bytes):
-        if len(signature) != 64:
-            raise CryptographicError(f"Signature must be 64 bytes, got {len(signature)}")
-        return signature
-    cleaned = signature.strip()
-    if len(cleaned) == 128:
-        try:
-            return bytes.fromhex(cleaned)
-        except ValueError:
-            pass
-    try:
-        raw = _decode_base64_flexible(cleaned)
-    except (binascii.Error, ValueError) as exc:
-        raise CryptographicError("Signature must be valid hex or base64") from exc
-    if len(raw) != 64:
-        raise CryptographicError(f"Signature must be 64 bytes, got {len(raw)}")
-    return raw
-
-
-def verify_signature(public_key: str | bytes, message: str | bytes, signature: str | bytes) -> bool:
-    """Verify an Ed25519 signature offline."""
-    try:
-        raw_pub = public_key if isinstance(public_key, bytes) else parse_public_key_bytes(public_key)
-        msg_bytes = message.encode("utf-8") if isinstance(message, str) else message
-        sig_bytes = decode_signature(signature)
-        Ed25519PublicKey.from_public_bytes(raw_pub).verify(sig_bytes, msg_bytes)
-        return True
-    except (CryptographicError, InvalidSignature, ValueError):
-        return False
-
-
-def verify_bytecript_signature(
-    bytecript: Bytecript | dict[str, Any],
-    issuer_public_key: str | None = None,
-) -> bool:
-    """Verify the Descript issuer's Ed25519 signature on a Bytecript offline."""
-    doc = bytecript.model_dump(mode="json") if isinstance(bytecript, Bytecript) else dict(bytecript)
-    sig = doc.get("signature")
-    pub_key = issuer_public_key or doc.get("issuerPublicKey")
-    if not isinstance(sig, str) or not isinstance(pub_key, str):
-        return False
-
-    payload = {k: v for k, v in doc.items() if k not in ("signature", "issuerPublicKey")}
-    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-    return verify_signature(pub_key, canonical, sig)
-
-
 class KeyPair:
-    """Client-side Ed25519 keypair for signing agent challenges and payloads."""
+    """Controller-held Ed25519 keypair for signing agent challenges and payloads.
+
+    Private key material stays strictly local and is redacted from string representations.
+    """
 
     def __init__(self, private_key: Ed25519PrivateKey) -> None:
         self._private_key = private_key
         self._public_key = private_key.public_key()
 
+    def __repr__(self) -> str:
+        return (
+            f"KeyPair(algorithm='ed25519', fingerprint='{self.fingerprint[:16]}...', "
+            "private_key='***REDACTED***')"
+        )
+
+    def __str__(self) -> str:
+        return self.__repr__()
+
     @classmethod
     def generate(cls) -> KeyPair:
+        """Generate a new cryptographically random Ed25519 keypair in memory."""
         return cls(Ed25519PrivateKey.generate())
 
     @classmethod
     def from_pem(cls, pem_data: str | bytes) -> KeyPair:
+        """Load an Ed25519 keypair from unencrypted PKCS#8 PEM bytes or string."""
         raw = pem_data.encode("utf-8") if isinstance(pem_data, str) else pem_data
         try:
             key = serialization.load_pem_private_key(raw, password=None)
@@ -166,8 +132,9 @@ class KeyPair:
 
     @classmethod
     def from_base64(cls, key_b64: str) -> KeyPair:
+        """Load an Ed25519 keypair from base64 (32-byte seed, 64-byte NaCl key, or PKCS#8 DER)."""
         try:
-            raw = _decode_base64_flexible(key_b64)
+            raw = decode_base64_flexible(key_b64)
         except (binascii.Error, ValueError) as exc:
             raise CryptographicError("Invalid base64 private key") from exc
         if len(raw) == 64:
@@ -184,11 +151,42 @@ class KeyPair:
         return cls(key)
 
     @classmethod
+    def from_bytes(cls, raw_bytes: bytes) -> KeyPair:
+        """Load an Ed25519 keypair from 32-byte seed or 64-byte NaCl secret bytes."""
+        if len(raw_bytes) == 64:
+            raw_bytes = raw_bytes[:32]
+        if len(raw_bytes) != 32:
+            raise CryptographicError(f"Expected 32-byte or 64-byte private key, got {len(raw_bytes)} bytes")
+        return cls(Ed25519PrivateKey.from_private_bytes(raw_bytes))
+
+    @classmethod
+    def from_string(cls, secret_str: str) -> KeyPair:
+        """Parse an Ed25519 private key from either PEM or base64 format."""
+        cleaned = (secret_str or "").strip()
+        if not cleaned:
+            raise CryptographicError("Private key string cannot be empty")
+        if "-----BEGIN" in cleaned:
+            return cls.from_pem(cleaned)
+        return cls.from_base64(cleaned)
+
+    @classmethod
     def from_file(cls, path: str | os.PathLike[str]) -> KeyPair:
+        """Load an Ed25519 private key from an explicit filesystem path."""
         content = Path(path).read_text(encoding="utf-8")
-        if "-----BEGIN" in content:
-            return cls.from_pem(content)
-        return cls.from_base64(content)
+        return cls.from_string(content)
+
+    @classmethod
+    def from_env(cls, env_var: str = "DESCRIPT_AGENT_PRIVATE_KEY") -> KeyPair:
+        """Load an Ed25519 private key from an explicit environment variable."""
+        value = os.getenv(env_var)
+        if not value or not value.strip():
+            raise CryptographicError(f"Environment variable '{env_var}' is not set or empty")
+        return cls.from_string(value)
+
+    @property
+    def public_key(self) -> str:
+        """Canonical base64-encoded Ed25519 public key suitable for registration."""
+        return self.public_key_b64
 
     @property
     def public_key_bytes(self) -> bytes:
@@ -213,26 +211,6 @@ class KeyPair:
         ).decode("ascii")
 
     @property
-    def private_key_bytes(self) -> bytes:
-        return self._private_key.private_bytes(
-            serialization.Encoding.Raw,
-            serialization.PrivateFormat.Raw,
-            serialization.NoEncryption(),
-        )
-
-    @property
-    def private_key_b64(self) -> str:
-        return base64.b64encode(self.private_key_bytes).decode("ascii")
-
-    @property
-    def private_key_pem(self) -> str:
-        return self._private_key.private_bytes(
-            serialization.Encoding.PEM,
-            serialization.PrivateFormat.PKCS8,
-            serialization.NoEncryption(),
-        ).decode("ascii")
-
-    @property
     def fingerprint(self) -> str:
         return hashlib.sha256(self.public_key_bytes).hexdigest()
 
@@ -240,23 +218,62 @@ class KeyPair:
     def formatted_fingerprint(self) -> str:
         return format_fingerprint(self.fingerprint)
 
+    def export_private_key_bytes(self) -> bytes:
+        """Explicitly export the raw 32-byte Ed25519 private seed."""
+        return self._private_key.private_bytes(
+            serialization.Encoding.Raw,
+            serialization.PrivateFormat.Raw,
+            serialization.NoEncryption(),
+        )
+
+    def export_private_key_base64(self) -> str:
+        """Explicitly export the base64-encoded 32-byte Ed25519 private seed."""
+        return base64.b64encode(self.export_private_key_bytes()).decode("ascii")
+
+    def export_private_key_pem(self) -> str:
+        """Explicitly export the unencrypted PKCS#8 PEM Ed25519 private key."""
+        return self._private_key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        ).decode("ascii")
+
+    # Backwards-compatible properties kept explicit in __repr__ redaction
+    @property
+    def private_key_bytes(self) -> bytes:
+        return self.export_private_key_bytes()
+
+    @property
+    def private_key_b64(self) -> str:
+        return self.export_private_key_base64()
+
+    @property
+    def private_key_pem(self) -> str:
+        return self.export_private_key_pem()
+
     def sign_bytes(self, payload: str | bytes) -> bytes:
+        """Sign raw bytes or UTF-8 text using Ed25519."""
         data = payload.encode("utf-8") if isinstance(payload, str) else payload
         return self._private_key.sign(data)
 
     def sign(self, payload: str | bytes, *, encoding: str = "base64") -> str:
+        """Sign payload and return base64 or hex signature string."""
         sig = self.sign_bytes(payload)
         if encoding == "hex":
             return sig.hex()
         if encoding == "base64":
             return base64.b64encode(sig).decode("ascii")
-        raise ValueError("encoding must be 'base64' or 'hex'")
+        raise CryptographicError("Signature encoding must be 'base64' or 'hex'")
 
     def save_pem(self, path: str | os.PathLike[str]) -> Path:
+        """Explicitly write PKCS#8 PEM private key to ``path`` with ``0600`` permissions."""
         target = Path(path)
-        target.write_text(self.private_key_pem, encoding="utf-8")
-        try:
+        target.write_text(self.export_private_key_pem(), encoding="utf-8")
+        with contextlib.suppress(OSError):
             os.chmod(target, 0o600)
-        except OSError:
-            pass
         return target
+
+
+def generate_keypair() -> KeyPair:
+    """Generate a new local Ed25519 KeyPair for an AI agent."""
+    return KeyPair.generate()

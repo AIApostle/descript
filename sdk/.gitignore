@@ -2,7 +2,9 @@
 .env
 .env.*
 !.env.example
+!examples/.env.example
 *.pem
+*.key
 
 # Python-generated files
 __pycache__/
