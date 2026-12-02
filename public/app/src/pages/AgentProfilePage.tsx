@@ -5,8 +5,6 @@ import { ActivityLog } from '../components/agent/ActivityLog';
 import { AgentSettings } from '../components/agent/AgentSettings';
 import { ChallengeTester } from '../components/agent/ChallengeTester';
 import { CredentialList } from '../components/agent/CredentialList';
-import { BytecriptActions } from '../components/bytecript/BytecriptActions';
-import { BytecriptCard } from '../components/bytecript/BytecriptCard';
 import { DashboardLayout } from '../components/layout/DashboardLayout';
 import { useAgents } from '../context/AgentContext';
 import { agentService } from '../services/agentService';
@@ -21,13 +19,11 @@ export default function AgentProfilePage() {
   const [agent, setAgent] = useState<Agent | null>(null);
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ProfileTab>('overview');
 
   const loadAgentData = useCallback(async () => {
     if (!id) return;
     setIsLoading(true);
-    setError(null);
     try {
       const [fetchedAgent, fetchedAudit] = await Promise.all([
         agentService.get(id),
@@ -37,7 +33,6 @@ export default function AgentProfilePage() {
       setAuditEvents(fetchedAudit);
       upsertAgentInState(fetchedAgent);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load agent profile');
     } finally {
       setIsLoading(false);
     }
@@ -56,7 +51,7 @@ export default function AgentProfilePage() {
   };
 
   const tabs: Array<{ key: ProfileTab; label: string }> = [
-    { key: 'overview', label: 'Bytecript & Overview' },
+    { key: 'overview', label: 'Overview' },
     { key: 'credentials', label: `Credentials (${agent?.credentials.length ?? 0})` },
     { key: 'verify', label: 'Challenge Lab' },
     { key: 'settings', label: 'Identity Settings' },
@@ -98,23 +93,6 @@ export default function AgentProfilePage() {
 
       {activeTab === 'overview' && (
         <div className="space-y-10">
-          <div>
-            <BytecriptCard
-              agent={agent}
-              bytecript={agent?.bytecript}
-              isLoading={isLoading}
-              error={error}
-              onRetry={loadAgentData}
-            />
-            {agent && (
-              <BytecriptActions
-                agentId={agent.id}
-                agentName={agent.name}
-                bytecript={agent.bytecript}
-              />
-            )}
-          </div>
-
           {agent && (
             <div className="no-print space-y-8">
               <CredentialList

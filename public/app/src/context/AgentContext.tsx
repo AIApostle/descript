@@ -32,6 +32,7 @@ const DEFAULT_REGISTRATION: RegistrationData = {
   agentName: '',
   description: '',
   byteNetwork: 'kiroween',
+  residence: '',
   agentType: 'autonomous',
   framework: 'custom',
   capabilities: [],

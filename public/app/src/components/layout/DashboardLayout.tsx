@@ -7,14 +7,14 @@ import {
   Globe,
   LayoutDashboard,
   LogOut,
-  Mail,
   Menu,
   Moon,
   Plus,
   Settings,
-  ShieldCheck,
   Sun,
   X,
+  KeyRound,
+  Network,
 } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -48,13 +48,13 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   const navItems = [
     { to: '/dashboard', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
-    { to: '/dashboard?tab=netprints', label: 'Netprints (Footprints)', icon: <Globe className="h-4 w-4" /> },
-    { to: '/dashboard?tab=messages', label: 'Agent Messages', icon: <Mail className="h-4 w-4" /> },
-    { to: '/dashboard?tab=auth-sessions', label: 'Platform Sessions', icon: <Activity className="h-4 w-4" /> },
-    { to: '/agents/new', label: 'Register Agent', icon: <Plus className="h-4 w-4" /> },
-    { to: '/verify', label: 'Verify Agent', icon: <ShieldCheck className="h-4 w-4" /> },
-    { to: '/docs', label: 'SDK & Protocol Docs', icon: <Code2 className="h-4 w-4" /> },
-    { to: '/settings', label: 'API Keys & Settings', icon: <Settings className="h-4 w-4" /> },
+    { to: '/agents', label: 'My Agents', icon: <Bot className="h-4 w-4" /> },
+    { to: '/platforms', label: 'My Platforms', icon: <Globe className="h-4 w-4" /> },
+    { to: '/networks', label: 'Networks', icon: <Network className="h-4 w-4" /> },
+    { to: '/credentials', label: 'Credentials & Keys', icon: <KeyRound className="h-4 w-4" /> },
+    { to: '/activity', label: 'Authentication Activity', icon: <Activity className="h-4 w-4" /> },
+    { to: '/developers', label: 'API & SDK', icon: <Code2 className="h-4 w-4" /> },
+    { to: '/settings', label: 'Settings', icon: <Settings className="h-4 w-4" /> },
   ];
 
   const handleLogout = () => {

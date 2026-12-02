@@ -19,8 +19,7 @@ export default function Navigation() {
 
   const navItems = [
     { label: 'How It Works', to: '/#how-it-works', isHash: true },
-    { label: 'Use Cases', to: '/#use-cases', isHash: true },
-    { label: 'Docs', to: '/docs', isHash: false },
+    { label: 'API & SDK', to: '/developers', isHash: false },
   ];
 
   const isActive = (path: string) => {

@@ -11,10 +11,10 @@ import DevelopersPage from './pages/DevelopersPage';
 import LandingPage from './pages/LandingPage';
 import LoginPage from './pages/LoginPage';
 import NotFoundPage from './pages/NotFoundPage';
-import PublicAgentPage from './pages/PublicAgentPage';
 import RegisterAgentPage from './pages/RegisterAgentPage';
 import SettingsPage from './pages/SettingsPage';
 import SignupPage from './pages/SignupPage';
+import ResourceDirectoryPage from './pages/ResourceDirectoryPage';
 
 function App() {
   return (
@@ -29,8 +29,6 @@ function App() {
                   <Route path="/" element={<LandingPage />} />
                   <Route path="/login" element={<LoginPage />} />
                   <Route path="/signup" element={<SignupPage />} />
-                  <Route path="/verify" element={<PublicAgentPage />} />
-                  <Route path="/agent/:id" element={<PublicAgentPage />} />
                   <Route path="/docs" element={<DevelopersPage />} />
                   <Route path="/developers" element={<DevelopersPage />} />
 
@@ -82,6 +80,22 @@ function App() {
                         <SettingsPage />
                       </AuthGuard>
                     }
+                  />
+                  <Route
+                    path="/platforms"
+                    element={<AuthGuard><ResourceDirectoryPage /></AuthGuard>}
+                  />
+                  <Route
+                    path="/networks"
+                    element={<AuthGuard><ResourceDirectoryPage /></AuthGuard>}
+                  />
+                  <Route
+                    path="/credentials"
+                    element={<AuthGuard><ResourceDirectoryPage /></AuthGuard>}
+                  />
+                  <Route
+                    path="/activity"
+                    element={<AuthGuard><ResourceDirectoryPage /></AuthGuard>}
                   />
 
                   <Route path="*" element={<NotFoundPage />} />

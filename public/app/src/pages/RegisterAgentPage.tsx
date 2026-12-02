@@ -55,6 +55,7 @@ export default function RegisterAgentPage() {
   // Step 4 (Confirmed)
   const [submitting, setSubmitting] = useState(false);
   const [createdAgent, setCreatedAgent] = useState<Agent | null>(null);
+  const [permanentConfirmed, setPermanentConfirmed] = useState(false);
 
   const selectedNetwork = networks.find((n) => n.slug === registrationData.byteNetwork);
 
@@ -64,7 +65,12 @@ export default function RegisterAgentPage() {
     const dErr = validateDescription(registrationData.description || '');
     setNameError(nErr);
     setDescError(dErr);
-    if (nErr || dErr || !registrationData.byteNetwork) return;
+    if (
+      nErr ||
+      dErr ||
+      !registrationData.byteNetwork ||
+      !registrationData.residence.trim()
+    ) return;
 
     const capabilities = capabilitiesInput
       .split(',')
@@ -263,6 +269,25 @@ export default function RegisterAgentPage() {
 
                 <div>
                   <label
+                    htmlFor="residence"
+                    className="block text-sm font-medium text-base-700 dark:text-base-200 mb-1.5"
+                  >
+                    Permanent Residence <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    id="residence"
+                    value={registrationData.residence}
+                    onChange={(e) => setRegistrationData({ residence: e.target.value })}
+                    placeholder="ledger-sentinel"
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-base-300 dark:border-base-700 bg-white dark:bg-base-950 text-sm text-base-900 dark:text-base-100 outline-none focus:border-descript-500 focus:ring-2 focus:ring-descript-500/20"
+                  />
+                  <p className="mt-1.5 text-xs text-base-500 dark:text-base-400">
+                    Derived address: {registrationData.residence || 'your-residence'}@{registrationData.byteNetwork}.descript.id
+                  </p>
+                </div>
+
+                <div>
+                  <label
                     htmlFor="agent-framework"
                     className="block text-sm font-medium text-base-700 dark:text-base-200 mb-1.5"
                   >
@@ -453,6 +478,18 @@ export default function RegisterAgentPage() {
                     </span>
                   </label>
 
+                  <label className="flex items-start gap-3 p-3.5 rounded-xl border border-amber-200 bg-amber-50/70 dark:border-amber-900/70 dark:bg-amber-950/30 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={permanentConfirmed}
+                      onChange={(e) => setPermanentConfirmed(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-base-300 text-descript-600"
+                    />
+                    <span className="text-sm leading-relaxed text-amber-900 dark:text-amber-200">
+                      I understand this Residence is permanent within {registrationData.byteNetwork}. It cannot be renamed, transferred, released, or assigned to another agent.
+                    </span>
+                  </label>
+
                   <div className="flex items-center justify-between pt-2">
                     <Button
                       variant="outline"
@@ -464,7 +501,7 @@ export default function RegisterAgentPage() {
                     <Button
                       variant="primary"
                       loading={submitting}
-                      disabled={!savedConfirmed}
+                      disabled={!savedConfirmed || !permanentConfirmed}
                       icon={<ShieldCheck className="h-4 w-4" />}
                       onClick={() => handleSubmitRegistration(keypair.publicKey)}
                     >
