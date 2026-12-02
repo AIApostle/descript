@@ -17,6 +17,7 @@ from ..database import get_db
 from ..models import AuditEvent, Platform, PlatformCredential
 from ..rate_limit import rate_limit
 from ..schemas import (
+    AuditEventOut,
     CredentialRevokeRequest,
     PlatformCreateRequest,
     PlatformCreateResponse,
@@ -26,7 +27,11 @@ from ..schemas import (
     PlatformOut,
     PlatformUpdateRequest,
 )
-from ..services.bytecript import serialize_platform, serialize_platform_credential
+from ..services.bytecript import (
+    serialize_audit_event,
+    serialize_platform,
+    serialize_platform_credential,
+)
 
 router = APIRouter(prefix="/platforms", tags=["Relying Platforms"])
 
@@ -322,3 +327,58 @@ async def revoke_platform_credential(
         await db.commit()
         await db.refresh(cred)
     return serialize_platform_credential(cred)
+
+
+@router.post("/{platform_id}/revoke", response_model=PlatformOut)
+async def revoke_platform(
+    platform_id: str,
+    payload: CredentialRevokeRequest | None = None,
+    actor: AuthActor = Depends(get_current_actor),
+    db: AsyncSession = Depends(get_db),
+) -> PlatformOut:
+    """Permanently revoke a relying platform and deactivate its active credentials."""
+    platform = await _get_owned_platform(platform_id, actor, db)
+    now = datetime.now(UTC)
+    if platform.status != "revoked":
+        platform.status = "revoked"
+        platform.updated_at = now
+        for cred in platform.credentials:
+            if cred.status != "revoked":
+                cred.status = "revoked"
+                cred.revoked_at = now
+        db.add(
+            AuditEvent(
+                agent_id=None,
+                resource_type="platform",
+                resource_id=platform.id,
+                actor_type=actor.actor_type,
+                actor_id=actor.actor_id,
+                event_type="platform.revoked",
+                summary=f"Revoked platform '{platform.slug}'",
+                event_metadata={
+                    "platformId": platform.id,
+                    "reason": payload.reason if payload else None,
+                },
+            )
+        )
+        await db.commit()
+    loaded = await _get_owned_platform(platform.id, actor, db)
+    return serialize_platform(loaded)
+
+
+@router.get("/{platform_id}/audit", response_model=list[AuditEventOut])
+async def get_platform_audit(
+    platform_id: str,
+    actor: AuthActor = Depends(get_current_actor),
+    db: AsyncSession = Depends(get_db),
+) -> list[AuditEventOut]:
+    """List audit events for a specific owned platform."""
+    await _get_owned_platform(platform_id, actor, db)
+    events = (
+        await db.execute(
+            select(AuditEvent)
+            .where(AuditEvent.resource_type == "platform", AuditEvent.resource_id == platform_id)
+            .order_by(AuditEvent.created_at.desc())
+        )
+    ).scalars().all()
+    return [serialize_audit_event(e) for e in events]

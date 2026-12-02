@@ -427,3 +427,16 @@ async def test_platforms_inbox_v2_auth_isolation_and_concurrent_replay_protectio
     # Suspend & revoke routes (PRD section 15)
     assert (await client.post(f"/api/v1/agents/{agent_id}/suspend", headers=headers_a)).json()["status"] == "suspended"
     assert (await client.post(f"/api/v1/agents/{agent_id}/revoke", headers=headers_a)).json()["status"] == "revoked"
+
+    # Platform audit log & revoke
+    plt_audit = await client.get(f"/api/v1/platforms/{plt_a['id']}/audit", headers=headers_a)
+    assert plt_audit.status_code == 200
+    assert any(evt["eventType"] == "platform.registered" for evt in plt_audit.json())
+
+    plt_rev = await client.post(
+        f"/api/v1/platforms/{plt_a['id']}/revoke",
+        headers=headers_a,
+        json={"reason": "Decommissioned"},
+    )
+    assert plt_rev.status_code == 200
+    assert plt_rev.json()["status"] == "revoked"
