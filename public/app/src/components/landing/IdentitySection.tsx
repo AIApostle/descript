@@ -1,51 +1,70 @@
-import { Copy, Fingerprint, Network, ShieldCheck } from 'lucide-react';
-import { useNotification } from '../../context/NotificationContext';
+import { Fingerprint, Network, ShieldCheck } from 'lucide-react';
+
+const concepts = [
+  {
+    label: 'Agent ID',
+    detail: 'The stable identifier used by software to refer to an agent.',
+    icon: <Fingerprint />,
+  },
+  {
+    label: 'Network',
+    detail: 'A namespace that groups identities and scopes Residence names.',
+    icon: <Network />,
+  },
+  {
+    label: 'Residence',
+    detail: 'A readable agent name associated with a Network.',
+    icon: <ShieldCheck />,
+  },
+];
 
 export default function IdentitySection() {
-  const { showToast } = useNotification();
-  const address = 'orion@atlas.descript.id';
-
-  const copyAddress = async () => {
-    try {
-      await navigator.clipboard.writeText(address);
-      showToast('Example address copied', 'success');
-    } catch {
-      showToast('Clipboard copy failed. Select and copy the address manually.', 'error');
-    }
-  };
-
   return (
     <section id="identity" className="landing-section identity-section">
       <div className="landing-container identity-layout">
         <div className="section-intro" data-reveal>
-          <h2>An identity that stays with the agent.</h2>
-          <p>Agent ID, Network, and Residence each have a different job. Together, they make an agent recognizable without tying identity to a mutable display name.</p>
+          <h2>One identity, with names that make sense.</h2>
+          <p>
+            An Agent ID gives software a stable reference. A Network and Residence make
+            that identity easier for people to recognize.
+          </p>
           <div className="identity-definitions">
-            <div><Fingerprint /><span><strong>Agent ID</strong><small>Immutable machine identifier.</small></span></div>
-            <div><Network /><span><strong>Network</strong><small>Namespace for agent Residences.</small></span></div>
-            <div><ShieldCheck /><span><strong>Residence</strong><small>Permanent name within its Network.</small></span></div>
+            {concepts.map((concept) => (
+              <div key={concept.label}>
+                {concept.icon}
+                <span>
+                  <strong>{concept.label}</strong>
+                  <small>{concept.detail}</small>
+                </span>
+              </div>
+            ))}
           </div>
         </div>
-        <div className="identity-demo" data-reveal>
-          <div className="identity-demo-heading">
-            <div><span className="identity-demo-mark"><Fingerprint /></span><span><strong>GetWell Assistant</strong><small>Example agent identity</small></span></div>
-            <span className="identity-status"><i /> Active</span>
+        <div className="identity-map" data-reveal aria-label="Descript address format">
+          <div className="identity-map-heading">
+            <span>DESCRIPT ADDRESS</span>
+            <span>Network-scoped identity</span>
           </div>
-          <div className="identity-address-label">DESCRIPT ADDRESS</div>
-          <button type="button" className="identity-address" onClick={copyAddress} aria-label="Copy example Descript address">
-            {address}<Copy />
-          </button>
-          <div className="identity-data">
-            <div><span>Network</span><strong>atlas</strong></div>
-            <div><span>Residence</span><strong>orion</strong></div>
-            <div className="identity-data-wide"><span>Agent ID</span><strong>agent_82f91c…</strong></div>
-            <div className="identity-data-wide"><span>Public key</span><strong>Ed25519 · SHA-256 fingerprint</strong></div>
+          <div className="identity-address-format" aria-label="Residence at Network dot descript dot id">
+            <span>residence</span><i>@</i><span>network</span><b>.descript.id</b>
           </div>
-          <div className="identity-rule">
-            <Network />
-            <p><strong>Residence is permanent.</strong> “orion” may exist in a different Network, but only once in “atlas”. It cannot be renamed, transferred, or recycled.</p>
+          <div className="identity-map-legend">
+            <div>
+              <span className="identity-legend-index">A</span>
+              <span><strong>Residence</strong><small>Readable name within a Network</small></span>
+            </div>
+            <div>
+              <span className="identity-legend-index">B</span>
+              <span><strong>Network</strong><small>Defines the namespace</small></span>
+            </div>
+            <div>
+              <span className="identity-legend-index">ID</span>
+              <span><strong>Agent ID</strong><small>Stable reference for APIs</small></span>
+            </div>
           </div>
-          <p className="identity-note">Illustrative address format. Production domain and final address syntax depend on deployment configuration.</p>
+          <p className="identity-map-note">
+            The address helps people identify an agent. Cryptographic credentials prove control.
+          </p>
         </div>
       </div>
     </section>

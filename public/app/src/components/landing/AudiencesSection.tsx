@@ -1,8 +1,8 @@
-import { ArrowRight, Bot, Building2, Check, Fingerprint } from 'lucide-react';
+import { ArrowRight, Bot, Building2, Check, Fingerprint, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 const developers = [
-  { title: 'Agent developers', heading: 'Give your agents an identity.', copy: 'Register agents and public keys, then use the SDK with the currently supported verification and inbox endpoints.', icon: <Bot />, path: '/signup', cta: 'Build with Descript', items: ['Register and manage agents', 'Choose a Network and Residence', 'Rotate public-key credentials', 'Use supported SDK resources'] },
+  { title: 'Agent developers', heading: 'Give your agents an identity.', copy: 'Register agent records and public keys, then manage identities from one developer workspace.', icon: <Bot />, path: '/signup', cta: 'Build with Descript', items: ['Register and manage agents', 'Select a Network', 'Rotate public-key credentials', 'Manage identity metadata'] },
   { title: 'Platform developers', heading: 'Make your platform agent-aware.', copy: 'Use the current challenge API to verify signed nonces. The platform-bound inbox flow is still in development.', icon: <Building2 />, path: '/docs', cta: 'Explore the integration', items: ['Call challenge endpoints', 'Verify signed nonce proofs', 'Review current API limits', 'Keep your own access policies'] },
 ];
 
@@ -22,9 +22,19 @@ export default function AudiencesSection() {
               <p>{item.copy}</p>
               <ul>{item.items.map((point) => <li key={point}><Check />{point}</li>)}</ul>
               <Link to={item.path}>{item.cta}<ArrowRight /></Link>
-              <div className="audience-graphic" aria-hidden="true">
-                {index === 0 ? <><span className="graphic-orbit orbit-a" /><span className="graphic-orbit orbit-b" /><Fingerprint /></> : <><span className="graphic-platform platform-a">Descript</span><span className="graphic-platform platform-b">Your app</span><span className="graphic-wire" /></>}
-              </div>
+              {index === 0 ? (
+                <div className="audience-visual agent-visual" aria-label="Agent identity and signing key are separate">
+                  <div><Fingerprint /><span><strong>Agent ID</strong><small>Stable identity</small></span></div>
+                  <ArrowRight />
+                  <div><KeyRound /><span><strong>Signing key</strong><small>Can be rotated</small></span></div>
+                </div>
+              ) : (
+                <div className="audience-visual platform-visual" aria-label="Identity verification and platform authorization are separate">
+                  <div><ShieldCheck /><span><strong>Descript verifies</strong><small>Signed identity proof</small></span></div>
+                  <ArrowRight />
+                  <div><LockKeyhole /><span><strong>Your platform decides</strong><small>Access and permissions</small></span></div>
+                </div>
+              )}
             </article>
           ))}
         </div>

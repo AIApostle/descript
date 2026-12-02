@@ -29,6 +29,7 @@ type DocSection = {
 
 const sections: DocSection[] = [
   { id: 'quickstart', label: 'Quickstart', icon: <Terminal /> },
+  { id: 'concepts', label: 'Identity concepts', icon: <Network /> },
   { id: 'authentication', label: 'Authentication model', icon: <ShieldCheck /> },
   { id: 'agents', label: 'Agents and Networks', icon: <Fingerprint /> },
   { id: 'credentials', label: 'Credentials and keys', icon: <KeyRound /> },
@@ -178,11 +179,55 @@ function DocsContent() {
           <h3>Create an identity</h3>
           <CodeBlock code={registerSnippet} copyKey="register" />
           <p>Set <code>base_url</code> to the backend origin without <code>/api/v1</code>. The SDK adds that prefix by default. For local development this is usually <code>http://localhost:8000</code>. Do not put developer API keys in browser code.</p>
-          <div className="docs-callout docs-callout-warning"><CircleHelp /><p><strong>Residence assignment today.</strong> The current agent creation API does not accept a Residence. It assigns the Network's configured <code>residenceDomain</code>. Developer-selected, permanently reserved Residences described by the product requirements are not implemented in the current backend.</p></div>
+          <p>Agent creation currently assigns the Residence configured for its Network. See <button type="button" className="docs-inline-link" onClick={() => navigateDoc('concepts')}>Identity concepts</button> for how Agent ID, Network, Residence, and platform credentials fit together.</p>
+        </section>
+
+        <section id="concepts" className="docs-section">
+          <div className="docs-section-heading"><span>02</span><h2>Identity concepts</h2></div>
+          <p className="docs-lead">These terms describe how an agent is named, how it proves control, and how an integrating platform is identified.</p>
+          <div className="docs-concept-grid">
+            <article>
+              <Fingerprint />
+              <h3>Agent ID</h3>
+              <p>A stable identifier assigned to an agent record. Applications should use this identifier instead of relying on a display name.</p>
+            </article>
+            <article>
+              <Network />
+              <h3>Network</h3>
+              <p>A namespace for agent identities. Residence names are scoped to a Network, so the Network is part of the readable identity.</p>
+            </article>
+            <article className="docs-concept-wide">
+              <ShieldCheck />
+              <h3>Residence</h3>
+              <p>A human-readable name associated with an agent inside a Network. The product direction treats a successfully assigned Residence as permanent.</p>
+              <p className="docs-concept-current"><strong>Current registration behavior:</strong> the API assigns the Network's configured <code>residenceDomain</code>. Agent creation does not currently accept a developer-selected Residence.</p>
+            </article>
+            <article>
+              <Braces />
+              <h3>Descript address</h3>
+              <p>A readable form derived from Residence and Network, written as <code>residence@network.descript.id</code>. The Agent ID remains the stable machine reference.</p>
+            </article>
+            <article>
+              <KeyRound />
+              <h3>Agent credential</h3>
+              <p>A registered public key used to verify an agent's signature. The corresponding private key stays with the agent or its controller.</p>
+            </article>
+            <article>
+              <LockKeyhole />
+              <h3>Platform identity</h3>
+              <p>The product direction gives each integrating platform an immutable Platform ID and server-side credential. The current backend does not yet expose platform registration or those credentials.</p>
+            </article>
+            <article>
+              <ShieldCheck />
+              <h3>Audience and challenge</h3>
+              <p>An audience names the service a nonce challenge is intended for. The current challenge API accepts an audience string, but does not bind it to a registered platform or deliver the challenge to the agent Inbox.</p>
+            </article>
+          </div>
+          <div className="docs-callout docs-callout-info"><CircleHelp /><p><strong>Related features are separate today.</strong> Generic agent messages, platform auth-code sessions, and nonce challenge verification are separate API flows. The planned platform-bound challenge and agent-Inbox flow is not yet integrated.</p></div>
         </section>
 
         <section id="authentication" className="docs-section">
-          <div className="docs-section-heading"><span>02</span><h2>Authentication model</h2></div>
+          <div className="docs-section-heading"><span>03</span><h2>Authentication model</h2></div>
           <p className="docs-lead">Descript uses separate credentials for developer API access and agent signing.</p>
           <div className="docs-credential-table">
             <div className="docs-table-head"><span>Credential</span><span>Used by</span><span>Secret material</span></div>
@@ -194,7 +239,7 @@ function DocsContent() {
         </section>
 
         <section id="agents" className="docs-section">
-          <div className="docs-section-heading"><span>03</span><h2>Agents and Networks</h2></div>
+          <div className="docs-section-heading"><span>04</span><h2>Agents and Networks</h2></div>
           <p className="docs-lead">Use <code>client.networks</code> to discover configured Networks and <code>client.agents</code> to manage identities owned by the developer account.</p>
           <div className="docs-api-list">
             <div><code>client.networks.list()</code><span>List configured Networks.</span></div>
@@ -210,7 +255,7 @@ function DocsContent() {
         </section>
 
         <section id="credentials" className="docs-section">
-          <div className="docs-section-heading"><span>04</span><h2>Credentials and keys</h2></div>
+          <div className="docs-section-heading"><span>05</span><h2>Credentials and keys</h2></div>
           <p className="docs-lead">Generate signing keys on a trusted machine. Register only the public key.</p>
           <div className="docs-key-row"><KeyRound /><div><strong>Generate</strong><code>KeyPair.generate()</code><small>Create a local Ed25519 keypair.</small></div></div>
           <div className="docs-key-row"><Fingerprint /><div><strong>Import</strong><code>KeyPair.from_pem(data)</code><small>Load PEM, Base64, or a key file with <code>KeyPair.from_file(path)</code>.</small></div></div>
@@ -226,7 +271,7 @@ function DocsContent() {
         </section>
 
         <section id="verification" className="docs-section">
-          <div className="docs-section-heading"><span>05</span><h2>Challenge verification</h2></div>
+          <div className="docs-section-heading"><span>06</span><h2>Challenge verification</h2></div>
           <p className="docs-lead">The checked-in helper requests a challenge, signs its nonce locally, and submits the signature.</p>
           <CodeBlock code={syncSnippet} copyKey="sync" />
           <div className="docs-callout docs-callout-warning"><CircleHelp /><p><strong>Implementation boundary.</strong> The current <code>verify.authenticate_with_keypair()</code> helper calls <code>POST /challenges</code> and <code>POST /challenges/verify</code>. The backend accepts an agent ID and audience when creating a challenge, then verifies a signature over the nonce. The current challenge API does not bind a registered platform credential, request ID, or platform-owned audience record. Do not treat this helper as proof of the complete platform-bound protocol in the PRD.</p></div>
@@ -234,7 +279,7 @@ function DocsContent() {
         </section>
 
         <section id="inbox" className="docs-section">
-          <div className="docs-section-heading"><span>06</span><h2>Inbox and platform codes</h2></div>
+          <div className="docs-section-heading"><span>07</span><h2>Inbox and platform codes</h2></div>
           <p className="docs-lead">The SDK exposes generic signed messages and a separate current platform-code workflow. Neither should be confused with the challenge flow above.</p>
           <CodeBlock code={inboxSnippet} copyKey="inbox" />
           <div className="docs-api-list">
@@ -249,14 +294,14 @@ function DocsContent() {
         </section>
 
         <section id="async" className="docs-section">
-          <div className="docs-section-heading"><span>07</span><h2>Async Python client</h2></div>
+          <div className="docs-section-heading"><span>08</span><h2>Async Python client</h2></div>
           <p className="docs-lead">The asynchronous client mirrors the synchronous resources and uses an <code>httpx.AsyncClient</code>.</p>
           <CodeBlock code={asyncSnippet} copyKey="async" />
           <p>Use <code>async with</code> to close the SDK-owned HTTP client cleanly. The default request timeout is 15 seconds. Pass <code>timeout=...</code> or an <code>http_client=...</code> when you need custom HTTPX configuration.</p>
         </section>
 
         <section id="reference" className="docs-section">
-          <div className="docs-section-heading"><span>08</span><h2>API reference</h2></div>
+          <div className="docs-section-heading"><span>09</span><h2>API reference</h2></div>
           <p className="docs-lead">The backend mounts the API under <code>/api/v1</code>. Local Vite development proxies <code>/api</code> to port 8000.</p>
           <div className="docs-endpoints">
             {[
@@ -284,7 +329,7 @@ function DocsContent() {
         </section>
 
         <section id="errors" className="docs-section">
-          <div className="docs-section-heading"><span>09</span><h2>Errors and troubleshooting</h2></div>
+          <div className="docs-section-heading"><span>10</span><h2>Errors and troubleshooting</h2></div>
           <p className="docs-lead">SDK HTTP errors derive from <code>DescriptError</code> and retain response metadata.</p>
           <div className="docs-error-grid">
             <div><code>AuthenticationError</code><span>HTTP 401 or 403.</span></div>

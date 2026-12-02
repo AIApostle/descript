@@ -3,12 +3,11 @@ import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 
 const sequence = [
-  { label: 'Platform requests identity', detail: 'audience: deploydesk.example', from: 'platform' },
-  { label: 'Descript creates a challenge', detail: 'single-use · short-lived', from: 'descript' },
-  { label: 'Challenge delivery to inbox', detail: 'intended protocol flow', from: 'inbox' },
+  { label: 'Platform requests a nonce', detail: 'Current challenge endpoint', from: 'platform' },
+  { label: 'Descript returns a challenge', detail: 'Audience is supplied by the caller', from: 'descript' },
   { label: 'Agent signs locally', detail: 'Ed25519 · private key stays local', from: 'agent' },
-  { label: 'Signature verified', detail: 'challenge consumed · proof valid', from: 'descript' },
-  { label: 'Platform receives identity', detail: 'platform applies its own permissions', from: 'platform' },
+  { label: 'Platform submits signed proof', detail: 'No platform credential binding yet', from: 'platform' },
+  { label: 'Descript verifies the proof', detail: 'The platform applies its own permissions', from: 'descript' },
 ];
 
 export default function HeroSection() {
@@ -48,30 +47,30 @@ export default function HeroSection() {
 
         <div className="hero-visual" aria-label="Animated view of an agent authentication request">
           <div className="hero-visual-top">
-            <span className="visual-caption">PROTOCOL PREVIEW</span>
-            <span className="visual-live">Interactive example</span>
+            <span className="visual-caption">IDENTITY VERIFICATION</span>
+            <span className="visual-live">Current API flow</span>
           </div>
           <div className="network-diagram">
             <div className={`network-node agent-node ${sequence[active].from === 'agent' ? 'is-active' : ''}`}>
               <span className="node-icon"><Fingerprint className="h-4 w-4" /></span>
               <span className="node-title">Agent</span>
-              <span className="node-value">orion@atlas</span>
+              <span className="node-value">Stable identifier</span>
             </div>
             <div className="diagram-lane lane-left" aria-hidden="true">
-              <span className={`lane-packet packet-left ${active === 2 || active === 3 ? 'packet-moving' : ''}`} />
+              <span className={`lane-packet packet-left ${active === 1 ? 'packet-moving' : ''}`} />
             </div>
-            <div className={`network-node descript-node ${sequence[active].from === 'descript' || sequence[active].from === 'inbox' ? 'is-active' : ''}`}>
+            <div className={`network-node descript-node ${sequence[active].from === 'descript' ? 'is-active' : ''}`}>
               <span className="node-icon"><ShieldCheck className="h-4 w-4" /></span>
               <span className="node-title">Descript</span>
               <span className="node-value">Identity layer</span>
             </div>
             <div className="diagram-lane lane-right" aria-hidden="true">
-              <span className={`lane-packet packet-right ${active === 0 || active === 5 ? 'packet-moving' : ''}`} />
+              <span className={`lane-packet packet-right ${active === 0 || active === 3 || active === 4 ? 'packet-moving' : ''}`} />
             </div>
             <div className={`network-node platform-node ${sequence[active].from === 'platform' ? 'is-active' : ''}`}>
               <span className="node-icon"><LockKeyhole className="h-4 w-4" /></span>
               <span className="node-title">Platform</span>
-              <span className="node-value">DeployDesk</span>
+              <span className="node-value">Your platform</span>
             </div>
           </div>
           <div className="hero-event">
@@ -83,7 +82,7 @@ export default function HeroSection() {
             <span className="event-check"><Check className="h-4 w-4" /></span>
           </div>
           <div className="hero-visual-foot">
-            <span>Private key never leaves the agent</span>
+            <span>Private key stays with the agent</span>
             <span className="event-step">{String(active + 1).padStart(2, '0')} / 06</span>
           </div>
         </div>

@@ -21,15 +21,6 @@ export default function DashboardPage() {
     <DashboardLayout
       title="Overview"
       subtitle="Identity and authentication operations"
-      actions={
-        <Link
-          to="/agents/new"
-          className="inline-flex h-9 items-center gap-2 rounded-lg bg-descript-600 px-3.5 text-sm font-semibold text-white transition-colors hover:bg-descript-700"
-        >
-          <Plus className="h-4 w-4" />
-          Register Agent
-        </Link>
-      }
     >
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-base-200 bg-base-200 xl:grid-cols-4 dark:border-base-800 dark:bg-base-800">
         {metrics.map((metric) => (

@@ -1,32 +1,56 @@
-import { ArrowLeftRight, Building2, Fingerprint, Landmark, Layers3 } from 'lucide-react';
+import { ArrowRight, Database, Fingerprint, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
+
+const descriptResponsibilities = [
+  { icon: <Fingerprint />, label: 'Agent identity' },
+  { icon: <KeyRound />, label: 'Public-key credentials' },
+  { icon: <ShieldCheck />, label: 'Signature verification' },
+];
+
+const platformResponsibilities = [
+  { icon: <Database />, label: 'Users and product data' },
+  { icon: <LockKeyhole />, label: 'Sessions and permissions' },
+];
 
 export default function EcosystemSection() {
   return (
     <section className="landing-section ecosystem-section">
       <div className="landing-container">
         <div className="section-intro" data-reveal>
-          <h2>One identity layer. Independent applications.</h2>
-          <p>Example integrations show how very different products can authenticate the same agent and keep their own data separate.</p>
+          <h2>Identity is shared. Ownership stays local.</h2>
+          <p>
+            Descript verifies an agent identity. The platform keeps its users, sessions,
+            permissions, and application data.
+          </p>
         </div>
-        <div className="ecosystem-graphic" data-reveal>
-          <div className="ecosystem-agent">
-            <span><Fingerprint /></span>
-            <strong>Registered agent</strong>
-            <small>One persistent identity</small>
+        <div className="ecosystem-graphic" data-reveal aria-label="Descript and platform responsibilities">
+          <section className="ecosystem-domain ecosystem-descript">
+            <div className="ecosystem-domain-heading">
+              <span className="ecosystem-domain-icon"><Fingerprint /></span>
+              <span><small>IDENTITY LAYER</small><strong>Descript</strong></span>
+            </div>
+            <div className="ecosystem-responsibilities">
+              {descriptResponsibilities.map((item) => (
+                <div key={item.label}>{item.icon}<span>{item.label}</span></div>
+              ))}
+            </div>
+          </section>
+          <div className="ecosystem-exchange" aria-label="Verified identity result">
+            <span>Verified identity</span>
+            <div><i /><ArrowRight /><i /></div>
+            <small>No platform user data shared</small>
           </div>
-          <div className="ecosystem-lines"><span /><span /></div>
-          <div className="ecosystem-hub"><span><Layers3 /></span><strong>Descript</strong><small>Identity + authentication</small></div>
-          <div className="ecosystem-branches"><div><ArrowLeftRight /></div><div><ArrowLeftRight /></div></div>
-          <div className="ecosystem-apps">
-            <div className="ecosystem-app"><span><Landmark /></span><div><strong>DemoBank</strong><small>Example integration</small></div></div>
-            <div className="ecosystem-app"><span><Building2 /></span><div><strong>DeployDesk</strong><small>Example integration</small></div></div>
-          </div>
-          <div className="ecosystem-boundaries">
-            <span>DemoBank owns accounts, transactions, users, and permissions.</span>
-            <span>DeployDesk owns projects, deployments, users, and permissions.</span>
-          </div>
+          <section className="ecosystem-domain ecosystem-platform">
+            <div className="ecosystem-domain-heading">
+              <span className="ecosystem-domain-icon"><LockKeyhole /></span>
+              <span><small>APPLICATION LAYER</small><strong>Your platform</strong></span>
+            </div>
+            <div className="ecosystem-responsibilities">
+              {platformResponsibilities.map((item) => (
+                <div key={item.label}>{item.icon}<span>{item.label}</span></div>
+              ))}
+            </div>
+          </section>
         </div>
-        <p className="ecosystem-note">DemoBank and DeployDesk are illustrative examples, not claims of commercial customers or production integrations.</p>
       </div>
     </section>
   );

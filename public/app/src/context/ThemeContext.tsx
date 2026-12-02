@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useLayoutEffect, useState } from 'react';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
@@ -33,14 +33,12 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const isDarkMode = mode === 'dark' || (mode === 'system' && prefersDark);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     localStorage.setItem(THEME_STORAGE_KEY, mode);
     const root = document.documentElement;
-    if (isDarkMode) {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
+    root.classList.toggle('dark', isDarkMode);
+    root.dataset.theme = isDarkMode ? 'dark' : 'light';
+    root.style.colorScheme = isDarkMode ? 'dark' : 'light';
   }, [mode, isDarkMode]);
 
   const setTheme = (nextMode: ThemeMode) => setMode(nextMode);
