@@ -20,6 +20,7 @@ import { DashboardLayout } from '../components/layout/DashboardLayout';
 import Footer from '../components/layout/Footer';
 import Navigation from '../components/layout/Navigation';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 
 type DocSection = {
   id: string;
@@ -131,6 +132,7 @@ function CodeBlock({ code, copyKey, language = 'python' }: { code: string; copyK
 
 function DocsContent() {
   const [activeSection, setActiveSection] = useState('quickstart');
+  const { isDarkMode } = useTheme();
 
   const navigateDoc = (id: string) => {
     setActiveSection(id);
@@ -168,6 +170,20 @@ function DocsContent() {
           <p>SDK examples below use methods and models from the checked-in Python package. Where the current backend differs from the product direction, the implementation status is called out directly.</p>
           <div className="docs-meta"><span>Python 3.11+</span><span>Sync and async clients</span><span>Ed25519</span></div>
         </header>
+        <figure className="docs-console-preview">
+          <img
+            src={isDarkMode ? '/images/product/overview-dark.png' : '/images/product/overview.png'}
+            alt="Descript developer console overview showing agent identity operations and quick-start links."
+            width="1018"
+            height="768"
+            loading="lazy"
+            decoding="async"
+          />
+          <figcaption>
+            <strong>Developer console overview</strong>
+            <span>Example workspace data shown.</span>
+          </figcaption>
+        </figure>
 
         <section id="quickstart" className="docs-section">
           <div className="docs-section-heading"><span>01</span><h2>Quickstart</h2></div>

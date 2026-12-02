@@ -101,7 +101,7 @@ export default function DashboardPage() {
             <div className="mt-4 space-y-1">
               {[
                 ['Register an agent', '/agents/new'],
-                ['Register a platform', '/platforms'],
+                ['Understand platform identity', '/developers'],
                 ['Install the Python SDK', '/developers'],
               ].map(([label, to], index) => (
                 <Link key={label} to={to} className="flex items-center gap-3 rounded-lg px-2 py-2.5 text-sm text-base-700 hover:bg-base-50 dark:text-base-300 dark:hover:bg-base-800">

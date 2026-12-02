@@ -7,6 +7,7 @@ import AudiencesSection from '../components/landing/AudiencesSection';
 import SecuritySection from '../components/landing/SecuritySection';
 import EcosystemSection from '../components/landing/EcosystemSection';
 import FaqSection from '../components/landing/FaqSection';
+import ConsolePreview from '../components/landing/ConsolePreview';
 import { useEffect } from 'react';
 
 export default function LandingPage() {
@@ -53,26 +54,7 @@ export default function LandingPage() {
               <p>Manage agents, Networks, keys, and authentication activity in one workspace. Use the Python SDK or REST API to connect your runtime.</p>
               <a className="text-link" href="/docs">Read the SDK guide <span aria-hidden="true">→</span></a>
             </div>
-            <div className="developer-code-preview" data-reveal>
-              <div className="developer-code-header">
-                <span><i />Python SDK</span>
-                <span>Current SDK method</span>
-              </div>
-              <pre><code>{`from descript import DescriptClient, KeyPair
-
-keypair = KeyPair.from_file("agent-key.pem")
-
-with DescriptClient(api_key="dsc_live_...") as client:
-    result = client.verify.authenticate_with_keypair(
-        agent_id="agent_...",
-        keypair=keypair,
-        audience="your-platform.example",
-    )
-
-if not result.verified:
-    raise PermissionError(result.reason)`}</code></pre>
-              <p>This SDK helper verifies a signed challenge. It does not implement the complete platform-bound inbox flow.</p>
-            </div>
+            <ConsolePreview />
           </div>
         </section>
         <SecuritySection />
