@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any, cast
 
 from ..crypto.signing import PrivateKeyInput, coerce_signer
-from ..exceptions import UnsupportedBackendOperationError, ValidationError
+from ..exceptions import AuthenticationError, ValidationError
 from ..models.agent import Bytecript, BytecriptVerifyResult
 from ..models.authentication import (
     AgentClaimResult,
@@ -39,37 +39,44 @@ class SyncAuthenticationResource:
         audience: str | None = "external-service",
         platform_id: str | None = None,
         context: dict[str, Any] | None = None,
+        purpose: str = "authentication",
+        ttl_seconds: int = 300,
         idempotency_key: str | None = None,
     ) -> Challenge:
-        """Create a short-lived, single-use authentication challenge for an agent.
-
-        Note: Currently the Descript backend requires ``agent_id`` (``POST /api/v1/challenges``).
-        Resolving ``agent_address`` and server-side challenge ``context``/``platformId`` persistence
-        are documented as pending backend contracts in ``docs/BACKEND_COMPATIBILITY.md``.
-        """
-        if agent_address and not agent_id:
-            raise UnsupportedBackendOperationError(
-                operation="create_request(agent_address=...)",
-                proposed_endpoint=(
-                    "GET /api/v1/agents/resolve?address=... & POST /api/v1/authentication/requests"
-                ),
-                message=(
-                    "Resolving an agent by address alone is not yet supported by the Descript backend. "
-                    "Pass agent_id explicitly to POST /api/v1/challenges."
-                ),
-            )
-        if not agent_id:
-            raise ValidationError("agent_id is required to create an authentication challenge")
-
-        _unused_meta = (platform_id, context)  # Reserved for v2 backend /authentication/requests
-        del _unused_meta
+        """Create a platform-authenticated v2.1 challenge and deliver it to the agent's Inbox."""
+        if bool(agent_id) == bool(agent_address):
+            raise ValidationError("Provide exactly one of agent_id or agent_address")
+        payload: dict[str, Any] = {
+            "audience": audience,
+            "purpose": purpose,
+            "context": context or {},
+            "ttlSeconds": ttl_seconds,
+        }
+        payload["agentId" if agent_id else "agentAddress"] = agent_id or agent_address
         data = self._t.request(
             "POST",
-            "/challenges",
-            json={"agentId": agent_id, "audience": audience},
+            "/authentication/requests",
+            json=payload,
+            headers=self._t.platform_auth_headers(),
             idempotency_key=idempotency_key,
         )
-        return Challenge.model_validate(data)
+        challenge = Challenge.model_validate(data)
+        if platform_id and challenge.platformId != platform_id:
+            raise AuthenticationError(
+                "The authenticated platform does not match platform_id",
+                code="PLATFORM_MISMATCH",
+            )
+        return challenge
+
+    def get_request(self, request_id: str) -> Challenge:
+        """Read the status of an authentication request owned by the configured platform."""
+        return Challenge.model_validate(
+            self._t.request(
+                "GET",
+                f"/authentication/requests/{request_id}",
+                headers=self._t.platform_auth_headers(),
+            )
+        )
 
     def create_challenge(
         self,
@@ -78,11 +85,14 @@ class SyncAuthenticationResource:
         audience: str | None = "external-service",
         idempotency_key: str | None = None,
     ) -> Challenge:
-        """Create a challenge via ``POST /api/v1/challenges``."""
-        return self.create_request(
-            agent_id=agent_id,
-            audience=audience,
-            idempotency_key=idempotency_key,
+        """Create a public nonce-verification challenge via ``POST /api/v1/challenges``."""
+        return Challenge.model_validate(
+            self._t.request(
+                "POST",
+                "/challenges",
+                json={"agentId": agent_id, "audience": audience},
+                idempotency_key=idempotency_key,
+            )
         )
 
     @staticmethod
@@ -119,21 +129,22 @@ class SyncAuthenticationResource:
             expected_audience=expected_audience,
             expected_agent_id=expected_agent_id,
         )
-        if validated.protocolVersion != "v1-nonce":
-            raise UnsupportedBackendOperationError(
-                operation="verify(protocolVersion='descript-auth-v2')",
-                proposed_endpoint="POST /api/v1/authentication/verify",
-                message=(
-                    "The current backend /api/v1/challenges/verify verifies raw challenge.nonce payloads. "
-                    "Sign backend challenges with protocol='v1-nonce' (default for protocol='auto')."
-                ),
+        if validated.protocolVersion == "v1-nonce":
+            result = self.verify_challenge(
+                agent_id=validated.agentId,
+                challenge_id=validated.challengeId,
+                nonce=validated.nonce,
+                signature=validated.signature,
             )
-        result = self.verify_challenge(
-            agent_id=validated.agentId,
-            challenge_id=validated.challengeId,
-            nonce=validated.nonce,
-            signature=validated.signature,
-        )
+        else:
+            result = VerificationResult.model_validate(
+                self._t.request(
+                    "POST",
+                    "/authentication/verify",
+                    json=validated.model_dump(mode="json", by_alias=True),
+                    headers=self._t.platform_auth_headers(),
+                )
+            )
         if raise_on_failure:
             result.raise_if_failed()
         return result
@@ -166,10 +177,35 @@ class SyncAuthenticationResource:
         *,
         audience: str | None = "external-service",
     ) -> VerificationResult:
-        """Helper executing create_challenge -> local sign -> verify in one round trip."""
+        """Create, sign, and verify a public nonce challenge."""
         challenge = self.create_challenge(agent_id, audience=audience)
         proof = self.sign_challenge(challenge, private_key, expected_audience=audience)
         return self.verify(proof)
+
+    def authenticate_with_platform(
+        self,
+        agent_id: str,
+        private_key: PrivateKeyInput,
+        *,
+        audience: str,
+        context: dict[str, Any] | None = None,
+        purpose: str = "authentication",
+    ) -> VerificationResult:
+        """Run the registered-platform challenge and verification flow."""
+        challenge = self.create_request(
+            agent_id=agent_id,
+            audience=audience,
+            context=context,
+            purpose=purpose,
+        )
+        proof = self.sign_challenge(
+            challenge,
+            private_key,
+            expected_audience=audience,
+            agent_id=agent_id,
+            require_audience=True,
+        )
+        return self.verify(proof, expected_audience=audience, expected_agent_id=agent_id)
 
     def verify_message(self, agent_id: str, *, message: str, signature: str) -> VerificationResult:
         """Verify an arbitrary signed message via ``POST /api/v1/verify``."""
@@ -293,29 +329,39 @@ class AsyncAuthenticationResource:
         audience: str | None = "external-service",
         platform_id: str | None = None,
         context: dict[str, Any] | None = None,
+        purpose: str = "authentication",
+        ttl_seconds: int = 300,
         idempotency_key: str | None = None,
     ) -> Challenge:
-        if agent_address and not agent_id:
-            raise UnsupportedBackendOperationError(
-                operation="create_request(agent_address=...)",
-                proposed_endpoint=(
-                    "GET /api/v1/agents/resolve?address=... & POST /api/v1/authentication/requests"
-                ),
-                message=(
-                    "Resolving an agent by address alone is not yet supported by the Descript backend. "
-                    "Pass agent_id explicitly to POST /api/v1/challenges."
-                ),
-            )
-        if not agent_id:
-            raise ValidationError("agent_id is required to create an authentication challenge")
-
-        _unused_meta = (platform_id, context)
-        del _unused_meta
+        if bool(agent_id) == bool(agent_address):
+            raise ValidationError("Provide exactly one of agent_id or agent_address")
+        payload: dict[str, Any] = {
+            "audience": audience,
+            "purpose": purpose,
+            "context": context or {},
+            "ttlSeconds": ttl_seconds,
+        }
+        payload["agentId" if agent_id else "agentAddress"] = agent_id or agent_address
         data = await self._t.request(
             "POST",
-            "/challenges",
-            json={"agentId": agent_id, "audience": audience},
+            "/authentication/requests",
+            json=payload,
+            headers=self._t.platform_auth_headers(),
             idempotency_key=idempotency_key,
+        )
+        challenge = Challenge.model_validate(data)
+        if platform_id and challenge.platformId != platform_id:
+            raise AuthenticationError(
+                "The authenticated platform does not match platform_id",
+                code="PLATFORM_MISMATCH",
+            )
+        return challenge
+
+    async def get_request(self, request_id: str) -> Challenge:
+        data = await self._t.request(
+            "GET",
+            f"/authentication/requests/{request_id}",
+            headers=self._t.platform_auth_headers(),
         )
         return Challenge.model_validate(data)
 
@@ -326,11 +372,13 @@ class AsyncAuthenticationResource:
         audience: str | None = "external-service",
         idempotency_key: str | None = None,
     ) -> Challenge:
-        return await self.create_request(
-            agent_id=agent_id,
-            audience=audience,
+        data = await self._t.request(
+            "POST",
+            "/challenges",
+            json={"agentId": agent_id, "audience": audience},
             idempotency_key=idempotency_key,
         )
+        return Challenge.model_validate(data)
 
     @staticmethod
     def sign_challenge(
@@ -364,21 +412,22 @@ class AsyncAuthenticationResource:
             expected_audience=expected_audience,
             expected_agent_id=expected_agent_id,
         )
-        if validated.protocolVersion != "v1-nonce":
-            raise UnsupportedBackendOperationError(
-                operation="verify(protocolVersion='descript-auth-v2')",
-                proposed_endpoint="POST /api/v1/authentication/verify",
-                message=(
-                    "The current backend /api/v1/challenges/verify verifies raw challenge.nonce payloads. "
-                    "Sign backend challenges with protocol='v1-nonce' (default for protocol='auto')."
-                ),
+        if validated.protocolVersion == "v1-nonce":
+            result = await self.verify_challenge(
+                agent_id=validated.agentId,
+                challenge_id=validated.challengeId,
+                nonce=validated.nonce,
+                signature=validated.signature,
             )
-        result = await self.verify_challenge(
-            agent_id=validated.agentId,
-            challenge_id=validated.challengeId,
-            nonce=validated.nonce,
-            signature=validated.signature,
-        )
+        else:
+            result = VerificationResult.model_validate(
+                await self._t.request(
+                    "POST",
+                    "/authentication/verify",
+                    json=validated.model_dump(mode="json", by_alias=True),
+                    headers=self._t.platform_auth_headers(),
+                )
+            )
         if raise_on_failure:
             result.raise_if_failed()
         return result
@@ -413,6 +462,30 @@ class AsyncAuthenticationResource:
         challenge = await self.create_challenge(agent_id, audience=audience)
         proof = self.sign_challenge(challenge, private_key, expected_audience=audience)
         return await self.verify(proof)
+
+    async def authenticate_with_platform(
+        self,
+        agent_id: str,
+        private_key: PrivateKeyInput,
+        *,
+        audience: str,
+        context: dict[str, Any] | None = None,
+        purpose: str = "authentication",
+    ) -> VerificationResult:
+        challenge = await self.create_request(
+            agent_id=agent_id,
+            audience=audience,
+            context=context,
+            purpose=purpose,
+        )
+        proof = self.sign_challenge(
+            challenge,
+            private_key,
+            expected_audience=audience,
+            agent_id=agent_id,
+            require_audience=True,
+        )
+        return await self.verify(proof, expected_audience=audience, expected_agent_id=agent_id)
 
     async def verify_message(self, agent_id: str, *, message: str, signature: str) -> VerificationResult:
         data = await self._t.request(

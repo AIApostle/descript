@@ -10,7 +10,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..auth import PlatformActor, get_current_platform
+from ..auth import PlatformActor, require_platform_scope
 from ..crypto import parse_ed25519_public_key, verify_ed25519_signature
 from ..database import get_db, new_prefixed_id
 from ..models import Agent, AuditEvent, AuthChallenge, Credential, InboxMessage, Platform
@@ -77,14 +77,31 @@ async def _resolve_agent(
 
 
 def _build_v2_canonical_payload(challenge: AuthChallenge) -> str:
+    if challenge.protocol_version == "descript-auth-v2":
+        return "\n".join(
+            [
+                "descript-auth-v2",
+                f"challenge_id={challenge.id}",
+                f"request_id={challenge.request_id or challenge.id}",
+                f"agent_id={challenge.agent_id}",
+                f"platform_id={challenge.platform_id or ''}",
+                f"audience={challenge.audience or ''}",
+                f"nonce={challenge.nonce}",
+                f"expires_at={_iso_utc_z(challenge.expires_at)}",
+            ]
+        )
+
     return "\n".join(
         [
-            "descript-auth-v2",
+            "descript-auth-v2.1",
             f"challenge_id={challenge.id}",
             f"request_id={challenge.request_id or challenge.id}",
             f"agent_id={challenge.agent_id}",
             f"platform_id={challenge.platform_id or ''}",
             f"audience={challenge.audience or ''}",
+            f"purpose={challenge.purpose or ''}",
+            f"context_hash={challenge.context_hash or ''}",
+            f"issued_at={_iso_utc_z(challenge.created_at)}",
             f"nonce={challenge.nonce}",
             f"expires_at={_iso_utc_z(challenge.expires_at)}",
         ]
@@ -112,7 +129,7 @@ def _match_active_credential(agent: Agent, message: bytes, signature: str, now: 
 async def create_authentication_request(
     payload: AuthenticationRequestCreate,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
-    platform_actor: PlatformActor = Depends(get_current_platform),
+    platform_actor: PlatformActor = Depends(require_platform_scope("challenges:create")),
     db: AsyncSession = Depends(get_db),
 ) -> AuthenticationRequestOut:
     """Create a platform-bound authentication challenge and deliver it to the agent's Inbox."""
@@ -148,6 +165,7 @@ async def create_authentication_request(
                 nonce=existing_chg.nonce,
                 status=existing_chg.status,
                 protocolVersion=existing_chg.protocol_version,
+                contextHash=existing_chg.context_hash,
                 issuedAt=existing_chg.created_at,
                 expiresAt=existing_chg.expires_at,
             )
@@ -181,7 +199,7 @@ async def create_authentication_request(
         request_id=request_id,
         purpose=payload.purpose,
         context_hash=ctx_hash,
-        protocol_version="descript-auth-v2",
+        protocol_version="descript-auth-v2.1",
         status="delivered",
         idempotency_key=cleaned_idem,
         expires_at=expires_at,
@@ -201,7 +219,8 @@ async def create_authentication_request(
         "nonce": nonce,
         "issuedAt": _iso_utc_z(now),
         "expiresAt": _iso_utc_z(expires_at),
-        "protocolVersion": "descript-auth-v2",
+        "protocolVersion": "descript-auth-v2.1",
+        "contextHash": ctx_hash,
     }
     inbox_item = InboxMessage(
         agent_id=agent.id,
@@ -225,7 +244,7 @@ async def create_authentication_request(
             actor_type="platform",
             actor_id=platform.id,
             event_type="challenge.created",
-            summary=f"Issued v2 auth request for platform '{platform.slug}' (audience '{audience}')",
+            summary=f"Issued auth request for platform '{platform.slug}' (audience '{audience}')",
             event_metadata={
                 "challengeId": challenge.id,
                 "requestId": request_id,
@@ -250,6 +269,7 @@ async def create_authentication_request(
         nonce=challenge.nonce,
         status=challenge.status,
         protocolVersion=challenge.protocol_version,
+        contextHash=challenge.context_hash,
         issuedAt=challenge.created_at,
         expiresAt=challenge.expires_at,
     )
@@ -258,7 +278,7 @@ async def create_authentication_request(
 @router.get("/requests/{request_id}", response_model=AuthenticationRequestOut)
 async def get_authentication_request(
     request_id: str,
-    platform_actor: PlatformActor = Depends(get_current_platform),
+    platform_actor: PlatformActor = Depends(require_platform_scope("challenges:create")),
     db: AsyncSession = Depends(get_db),
 ) -> AuthenticationRequestOut:
     """Inspect a platform's own authentication request status (strictly isolated to calling platform)."""
@@ -287,6 +307,7 @@ async def get_authentication_request(
         nonce=challenge.nonce,
         status=current_status,
         protocolVersion=challenge.protocol_version,
+        contextHash=challenge.context_hash,
         issuedAt=challenge.created_at,
         expiresAt=challenge.expires_at,
     )
@@ -299,7 +320,7 @@ async def get_authentication_request(
 )
 async def verify_authentication_proof(
     payload: AuthenticationVerifyRequest,
-    platform_actor: PlatformActor = Depends(get_current_platform),
+    platform_actor: PlatformActor = Depends(require_platform_scope("challenges:verify")),
     db: AsyncSession = Depends(get_db),
 ) -> AuthenticationVerifyResultOut:
     """Verify a signed descript-auth-v2 proof and atomically consume the single-use challenge."""
@@ -355,10 +376,20 @@ async def verify_authentication_proof(
         return _fail("CHALLENGE_NOT_FOUND", "Challenge not found for this platform")
     if challenge.agent_id != payload.agentId:
         return _fail("AGENT_MISMATCH", "Challenge is not bound to the submitted agentId")
+    if payload.platformId and payload.platformId != platform.id:
+        return _fail("PLATFORM_MISMATCH", "Submitted platform does not match authenticated platform")
     if payload.audience and (challenge.audience or "") != payload.audience.strip():
         return _fail("AUDIENCE_MISMATCH", "Submitted audience does not match challenge binding")
     if payload.nonce and challenge.nonce != payload.nonce:
         return _fail("NONCE_MISMATCH", "Submitted nonce does not match challenge")
+    if payload.protocolVersion and payload.protocolVersion != challenge.protocol_version:
+        return _fail("PROTOCOL_VERSION_MISMATCH", "Submitted protocol version does not match challenge")
+    if payload.purpose and payload.purpose != challenge.purpose:
+        return _fail("PURPOSE_MISMATCH", "Submitted purpose does not match challenge")
+    if payload.contextHash and payload.contextHash != challenge.context_hash:
+        return _fail("CONTEXT_MISMATCH", "Submitted context hash does not match challenge")
+    if payload.issuedAt and _as_utc(payload.issuedAt) != _as_utc(challenge.created_at):
+        return _fail("ISSUED_AT_MISMATCH", "Submitted issue time does not match challenge")
     if agent is None:
         return _fail("AGENT_NOT_FOUND", "Agent identity not found")
     if agent.status != "active":

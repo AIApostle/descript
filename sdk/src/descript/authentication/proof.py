@@ -7,11 +7,12 @@ from ..crypto.signing import PrivateKeyInput, coerce_signer
 from ..models.authentication import AuthenticationProof, Challenge
 from .challenge import (
     PROTOCOL_VERSION_V2,
+    PROTOCOL_VERSION_V2_1,
     build_canonical_challenge_payload,
     validate_challenge_for_signing,
 )
 
-SigningProtocol = Literal["auto", "v1-nonce", "descript-auth-v2"]
+SigningProtocol = Literal["auto", "v1-nonce", "descript-auth-v2", "descript-auth-v2.1"]
 
 
 def sign_challenge(
@@ -36,15 +37,18 @@ def sign_challenge(
         now=now,
     )
 
-    resolved_protocol: Literal["v1-nonce", "descript-auth-v2"]
+    resolved_protocol: Literal["v1-nonce", "descript-auth-v2", "descript-auth-v2.1"]
     if protocol == "auto":
-        resolved_protocol = (
-            "descript-auth-v2" if validated.protocolVersion == PROTOCOL_VERSION_V2 else "v1-nonce"
-        )
+        if validated.protocolVersion == PROTOCOL_VERSION_V2_1:
+            resolved_protocol = PROTOCOL_VERSION_V2_1
+        elif validated.protocolVersion == PROTOCOL_VERSION_V2:
+            resolved_protocol = PROTOCOL_VERSION_V2
+        else:
+            resolved_protocol = "v1-nonce"
     else:
         resolved_protocol = protocol
 
-    if resolved_protocol == PROTOCOL_VERSION_V2:
+    if resolved_protocol in (PROTOCOL_VERSION_V2, PROTOCOL_VERSION_V2_1):
         canonical_payload = build_canonical_challenge_payload(validated)
     else:
         canonical_payload = validated.nonce
@@ -61,6 +65,9 @@ def sign_challenge(
         audience=validated.audience,
         requestId=validated.requestId or validated.challengeId,
         platformId=validated.platformId,
+        purpose=validated.purpose,
+        issuedAt=validated.issuedAt,
+        contextHash=validated.contextHash,
         expiresAt=validated.expiresAt,
         signedAt=signed_at,
         canonicalPayload=canonical_payload,

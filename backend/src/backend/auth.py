@@ -205,6 +205,9 @@ def _parse_basic_platform_auth(auth_header: str | None) -> tuple[str | None, str
 
 async def get_current_platform(
     x_descript_platform_id: str | None = Header(default=None, alias="X-Descript-Platform-Id"),
+    x_descript_platform_client_id: str | None = Header(
+        default=None, alias="X-Descript-Platform-Client-Id"
+    ),
     x_descript_platform_secret: str | None = Header(default=None, alias="X-Descript-Platform-Secret"),
     x_platform_client_id: str | None = Header(default=None, alias="X-Platform-Client-Id"),
     x_platform_client_secret: str | None = Header(default=None, alias="X-Platform-Client-Secret"),
@@ -212,7 +215,9 @@ async def get_current_platform(
     db: AsyncSession = Depends(get_db),
 ) -> PlatformActor:
     """Authenticate a relying platform backend via Basic auth or Descript platform headers."""
-    client_id = (x_descript_platform_id or x_platform_client_id or "").strip() or None
+    client_id = (
+        x_descript_platform_client_id or x_descript_platform_id or x_platform_client_id or ""
+    ).strip() or None
     client_secret = (x_descript_platform_secret or x_platform_client_secret or "").strip() or None
 
     if (client_id is None or client_secret is None) and authorization:
@@ -258,6 +263,23 @@ async def get_current_platform(
     cred.last_used_at = datetime.now(UTC)
     await db.commit()
     return PlatformActor(platform=platform, credential=cred)
+
+
+def require_platform_scope(required_scope: str):
+    async def dependency(
+        actor: PlatformActor = Depends(get_current_platform),
+    ) -> PlatformActor:
+        if required_scope not in (actor.credential.scopes or []):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "error": "PLATFORM_SCOPE_REQUIRED",
+                    "message": f"Platform credential requires the '{required_scope}' scope",
+                },
+            )
+        return actor
+
+    return dependency
 
 
 async def verify_agent_inbox_access(

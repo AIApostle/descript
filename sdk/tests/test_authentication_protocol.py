@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -7,6 +8,8 @@ import pytest
 
 from descript import (
     PROTOCOL_VERSION_V2,
+    PROTOCOL_VERSION_V2_1,
+    AuthenticationError,
     AuthenticationProof,
     Challenge,
     CredentialRevokedError,
@@ -15,7 +18,6 @@ from descript import (
     InvalidChallengeError,
     InvalidSignatureError,
     KeyPair,
-    UnsupportedBackendOperationError,
     build_canonical_challenge_payload,
     sign_challenge,
     validate_proof_before_submit,
@@ -106,6 +108,30 @@ def test_v2_canonical_payload_is_deterministic_and_verifiable(
     assert validated.signature == proof.signature
 
 
+def test_v2_1_canonical_payload_binds_purpose_context_and_issue_time(
+    deterministic_keypair: KeyPair,
+):
+    challenge = Challenge(
+        challengeId="chg_v2_1",
+        requestId="req_v2_1",
+        agentId="agent_1",
+        platformId="plt_1",
+        audience="bank.example.com",
+        purpose="account_access",
+        contextHash="a" * 64,
+        issuedAt=datetime(2026, 12, 2, 12, 0, tzinfo=UTC),
+        nonce="nonce_v2_1",
+        protocolVersion=PROTOCOL_VERSION_V2_1,
+        expiresAt=datetime.now(UTC) + timedelta(minutes=5),
+    )
+    proof = sign_challenge(challenge, deterministic_keypair)
+    assert proof.protocolVersion == PROTOCOL_VERSION_V2_1
+    assert "purpose=account_access" in proof.canonicalPayload
+    assert f"context_hash={'a' * 64}" in proof.canonicalPayload
+    assert "issued_at=2026-12-02T12:00:00Z" in proof.canonicalPayload
+    assert verify_proof_signature_locally(proof, deterministic_keypair.public_key)
+
+
 def test_platform_verification_replay_and_revoked_handling(
     deterministic_keypair: KeyPair,
     second_keypair: KeyPair,
@@ -180,7 +206,7 @@ def test_platform_verification_replay_and_revoked_handling(
 
     http = httpx.Client(base_url="http://testserver", transport=httpx.MockTransport(handler))
     with Descript(base_url="http://testserver", environment="development", http_client=http) as client:
-        challenge = client.authentication.create_request(agent_id="agent_1", audience="demobank.example.com")
+        challenge = client.authentication.create_challenge("agent_1", audience="demobank.example.com")
 
         # Wrong key fails verification
         bad_proof = client.authentication.sign_challenge(
@@ -218,6 +244,135 @@ def test_platform_verification_replay_and_revoked_handling(
         with pytest.raises(CredentialRevokedError):
             client.authentication.verify(rev_proof, raise_on_failure=True)
 
-        # Agent-address-only request cleanly reports missing backend endpoint
-        with pytest.raises(UnsupportedBackendOperationError):
+        # A platform-bound request requires credentials, but accepts an agent address.
+        with pytest.raises(AuthenticationError, match="platform_client_id"):
             client.authentication.create_request(agent_address="getwell@health.descript.id")
+
+
+def test_platform_bound_v2_1_request_and_verify_use_scoped_credentials(
+    deterministic_keypair: KeyPair,
+):
+    issued = datetime.now(UTC).replace(microsecond=0)
+    expires = issued + timedelta(minutes=5)
+    issued_text = issued.isoformat().replace("+00:00", "Z")
+    expires_text = expires.isoformat().replace("+00:00", "Z")
+    context_hash = "b" * 64
+    expected_canonical = "\n".join(
+        [
+            "descript-auth-v2.1",
+            "challenge_id=chg_platform",
+            "request_id=req_platform",
+            "agent_id=agent_1",
+            "platform_id=plt_1",
+            "audience=bank.example.com",
+            "purpose=account_access",
+            f"context_hash={context_hash}",
+            f"issued_at={issued_text}",
+            "nonce=nonce_platform",
+            f"expires_at={expires_text}",
+        ]
+    )
+    observed_paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        observed_paths.append(request.url.path)
+        if request.url.path == "/api/v1/health":
+            assert request.headers.get("X-Descript-Platform-Client-Id") is None
+            assert request.headers.get("X-Descript-Platform-Secret") is None
+            return httpx.Response(
+                200,
+                json={
+                    "status": "ok",
+                    "service": "descript-api",
+                    "version": "0.1.0",
+                    "environment": "development",
+                    "database": "sqlite",
+                    "databaseConnected": True,
+                    "latencyMs": 1,
+                    "timestamp": issued_text,
+                },
+            )
+        if request.url.path == "/api/v1/authentication/requests":
+            assert request.headers["X-Descript-Platform-Client-Id"] == "client_1"
+            assert request.headers["X-Descript-Platform-Secret"] == "secret_1"
+            body = json.loads(request.content.decode())
+            assert body["agentAddress"] == "agent@atlas.descript.id"
+            assert body["purpose"] == "account_access"
+            assert body["context"] == {"account": "business"}
+            return httpx.Response(
+                201,
+                json={
+                    "challengeId": "chg_platform",
+                    "requestId": "req_platform",
+                    "agentId": "agent_1",
+                    "platformId": "plt_1",
+                    "platformName": "Northstar",
+                    "audience": "bank.example.com",
+                    "purpose": "account_access",
+                    "nonce": "nonce_platform",
+                    "status": "delivered",
+                    "protocolVersion": "descript-auth-v2.1",
+                    "contextHash": context_hash,
+                    "issuedAt": issued_text,
+                    "expiresAt": expires_text,
+                },
+            )
+        if request.url.path == "/api/v1/authentication/verify":
+            assert request.headers["X-Descript-Platform-Client-Id"] == "client_1"
+            assert request.headers["X-Descript-Platform-Secret"] == "secret_1"
+            body = json.loads(request.content.decode())
+            assert body["canonicalPayload"] == expected_canonical
+            assert body["signature"] == deterministic_keypair.sign(expected_canonical)
+            assert body["contextHash"] == context_hash
+            return httpx.Response(
+                200,
+                json={
+                    "authenticated": True,
+                    "verified": True,
+                    "agentId": "agent_1",
+                    "agentName": "Agent One",
+                    "platformId": "plt_1",
+                    "audience": "bank.example.com",
+                    "status": "active",
+                    "address": "agent@atlas.descript.id",
+                    "verifiedAt": issued_text,
+                },
+            )
+        return httpx.Response(404)
+
+    http = httpx.Client(base_url="http://testserver", transport=httpx.MockTransport(handler))
+    with Descript(
+        base_url="http://testserver",
+        environment="development",
+        platform_id="plt_1",
+        platform_client_id="client_1",
+        platform_client_secret="secret_1",
+        http_client=http,
+    ) as client:
+        client.health()
+        challenge = client.authentication.create_request(
+            agent_address="agent@atlas.descript.id",
+            audience="bank.example.com",
+            purpose="account_access",
+            context={"account": "business"},
+            platform_id="plt_1",
+        )
+        proof = client.authentication.sign_challenge(
+            challenge,
+            deterministic_keypair,
+            agent_id="agent_1",
+            expected_audience="bank.example.com",
+            require_audience=True,
+        )
+        result = client.authentication.verify(
+            proof,
+            expected_audience="bank.example.com",
+            expected_agent_id="agent_1",
+            raise_on_failure=True,
+        )
+        assert result.authenticated
+        assert observed_paths == [
+            "/api/v1/health",
+            "/api/v1/authentication/requests",
+            "/api/v1/authentication/verify",
+        ]

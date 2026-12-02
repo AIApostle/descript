@@ -12,6 +12,7 @@ export interface RegistrationData {
   agentName: string;
   description?: string;
   byteNetwork: string;
+  residence: string;
   agentType?: string;
   capabilities: string[];
   keypairSource?: 'generate' | 'import';

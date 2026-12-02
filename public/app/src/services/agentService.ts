@@ -14,6 +14,11 @@ import type {
   Credential,
   HealthStatus,
   IssuerInfo,
+  Platform,
+  PlatformCreateDTO,
+  PlatformCreateResponse,
+  PlatformCredential,
+  ResidenceAvailability,
   VerificationResult,
 } from '../types/agent';
 
@@ -29,6 +34,13 @@ export const networkService = {
   },
   get(slug: string): Promise<ByteNetwork> {
     return api.get<ByteNetwork>(`/networks/${slug}`, { skipAuth: true });
+  },
+  checkResidence(networkSlug: string, residence: string): Promise<ResidenceAvailability> {
+    const query = new URLSearchParams({ name: residence });
+    return api.get<ResidenceAvailability>(
+      `/networks/${encodeURIComponent(networkSlug)}/residences/availability?${query}`,
+      { skipAuth: true }
+    );
   },
 };
 
@@ -147,5 +159,40 @@ export const apiKeyService = {
 
   revoke(keyId: string): Promise<void> {
     return api.delete<void>(`/api-keys/${keyId}`);
+  },
+};
+
+export const platformService = {
+  list(): Promise<Platform[]> {
+    return api.get<Platform[]>('/platforms');
+  },
+
+  create(payload: PlatformCreateDTO): Promise<PlatformCreateResponse> {
+    return api.post<PlatformCreateResponse>('/platforms', payload);
+  },
+
+  update(
+    platformId: string,
+    payload: { name?: string; domain?: string; description?: string; allowedAudiences?: string[]; status?: Platform['status'] }
+  ): Promise<Platform> {
+    return api.patch<Platform>(`/platforms/${encodeURIComponent(platformId)}`, payload);
+  },
+
+  revoke(platformId: string, reason?: string): Promise<Platform> {
+    return api.post<Platform>(`/platforms/${encodeURIComponent(platformId)}/revoke`, { reason });
+  },
+
+  rotateCredential(platformId: string, scopes?: string[]): Promise<PlatformCredential> {
+    return api.post<PlatformCredential>(
+      `/platforms/${encodeURIComponent(platformId)}/credentials/rotate`,
+      { deactivateExisting: true, ...(scopes ? { scopes } : {}) }
+    );
+  },
+
+  revokeCredential(platformId: string, credentialId: string): Promise<PlatformCredential> {
+    return api.post<PlatformCredential>(
+      `/platforms/${encodeURIComponent(platformId)}/credentials/${encodeURIComponent(credentialId)}/revoke`,
+      {}
+    );
   },
 };

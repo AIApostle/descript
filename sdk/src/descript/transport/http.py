@@ -161,6 +161,19 @@ class _BaseTransport:
     def set_api_key(self, api_key: str | None) -> None:
         self._api_key = api_key
 
+    def platform_auth_headers(self) -> dict[str, str]:
+        client_id = self.config.platform_client_id
+        client_secret = self.config.platform_client_secret
+        if not client_id or not client_secret:
+            raise AuthenticationError(
+                "Platform authentication requires both platform_client_id and platform_client_secret",
+                code="PLATFORM_AUTH_REQUIRED",
+            )
+        return {
+            "X-Descript-Platform-Client-Id": client_id,
+            "X-Descript-Platform-Secret": client_secret,
+        }
+
     def build_url(self, path: str) -> str:
         cleaned = path if path.startswith("/") else f"/{path}"
         return f"{self.config.api_prefix}{cleaned}"
@@ -182,8 +195,6 @@ class _BaseTransport:
         elif self._api_key:
             headers["X-API-Key"] = self._api_key
 
-        if self.config.platform_client_id:
-            headers["X-Descript-Platform-Id"] = self.config.platform_client_id
         if idempotency_key:
             headers["Idempotency-Key"] = idempotency_key
         if extra_headers:

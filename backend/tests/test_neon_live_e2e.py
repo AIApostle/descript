@@ -75,6 +75,7 @@ async def test_live_neon_postgres_and_auth():
                 "name": "Neon Sentinel Agent",
                 "description": "Autonomous settlement worker backed by Neon",
                 "byteNetwork": "kiroween",
+                "residence": "neon-sentinel",
                 "publicKey": pub_b64,
                 "algorithm": "ed25519",
                 "capabilities": ["settle", "reconcile"],

@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import builtins
 from typing import Any
+from urllib.parse import quote
 
 from .crypto.keys import KeyPair, parse_public_key_bytes
-from .exceptions import UnsupportedBackendOperationError, ValidationError
+from .exceptions import ValidationError
 from .models.agent import Agent, AgentStatus, AuditEvent, Bytecript
 from .models.residence import ResidenceAvailability, normalize_residence
 from .transport.http import AsyncTransport, SyncTransport
@@ -15,15 +16,14 @@ def _validate_agent_create_inputs(
     name: str,
     public_key: str,
     byte_network: str,
-    residence: str | None,
+    residence: str,
 ) -> None:
     if not name or not name.strip():
         raise ValidationError("Agent display name is required", code="INVALID_AGENT_NAME")
     if not byte_network or not byte_network.strip():
         raise ValidationError("byte_network slug is required", code="INVALID_NETWORK")
     parse_public_key_bytes(public_key)
-    if residence is not None:
-        normalize_residence(residence)
+    normalize_residence(residence)
 
 
 def _reject_immutable_update_fields(extra_kwargs: dict[str, Any]) -> None:
@@ -69,15 +69,15 @@ class SyncAgentsResource:
         return Agent.model_validate(self._t.request("GET", f"/public/agents/{agent_id}"))
 
     def check_residence(self, byte_network: str, residence: str) -> ResidenceAvailability:
-        """Check whether a Residence is available in ``byte_network``.
-
-        Note: Syntax/normalization is validated locally, but the live availability endpoint
-        is not yet implemented on the Descript backend.
-        """
-        normalize_residence(residence)
-        raise UnsupportedBackendOperationError(
-            operation="agents.check_residence",
-            proposed_endpoint=f"GET /api/v1/networks/{byte_network}/residences/{residence}",
+        """Check whether a Residence is available in the requested Network."""
+        if not byte_network.strip():
+            raise ValidationError("byte_network slug is required", code="INVALID_NETWORK")
+        return ResidenceAvailability.model_validate(
+            self._t.request(
+                "GET",
+                f"/networks/{quote(byte_network.strip(), safe='')}/residences/availability",
+                params={"name": normalize_residence(residence)},
+            )
         )
 
     def create(
@@ -86,7 +86,7 @@ class SyncAgentsResource:
         name: str,
         public_key: str,
         byte_network: str,
-        residence: str | None = None,
+        residence: str,
         description: str | None = None,
         agent_type: str | None = None,
         framework: str | None = None,
@@ -117,8 +117,7 @@ class SyncAgentsResource:
             "publicMetadata": public_metadata or {},
             "credentialLabel": credential_label,
         }
-        if residence is not None:
-            payload["residence"] = normalize_residence(residence)
+        payload["residence"] = normalize_residence(residence)
 
         return Agent.model_validate(
             self._t.request("POST", "/agents", json=payload, idempotency_key=idempotency_key)
@@ -129,7 +128,7 @@ class SyncAgentsResource:
         *,
         name: str,
         byte_network: str,
-        residence: str | None = None,
+        residence: str,
         description: str | None = None,
         agent_type: str | None = None,
         framework: str | None = None,
@@ -234,11 +233,14 @@ class AsyncAgentsResource:
         return Agent.model_validate(await self._t.request("GET", f"/public/agents/{agent_id}"))
 
     async def check_residence(self, byte_network: str, residence: str) -> ResidenceAvailability:
-        normalize_residence(residence)
-        raise UnsupportedBackendOperationError(
-            operation="agents.check_residence",
-            proposed_endpoint=f"GET /api/v1/networks/{byte_network}/residences/{residence}",
+        if not byte_network.strip():
+            raise ValidationError("byte_network slug is required", code="INVALID_NETWORK")
+        data = await self._t.request(
+            "GET",
+            f"/networks/{quote(byte_network.strip(), safe='')}/residences/availability",
+            params={"name": normalize_residence(residence)},
         )
+        return ResidenceAvailability.model_validate(data)
 
     async def create(
         self,
@@ -246,7 +248,7 @@ class AsyncAgentsResource:
         name: str,
         public_key: str,
         byte_network: str,
-        residence: str | None = None,
+        residence: str,
         description: str | None = None,
         agent_type: str | None = None,
         framework: str | None = None,
@@ -273,8 +275,7 @@ class AsyncAgentsResource:
             "publicMetadata": public_metadata or {},
             "credentialLabel": credential_label,
         }
-        if residence is not None:
-            payload["residence"] = normalize_residence(residence)
+        payload["residence"] = normalize_residence(residence)
 
         return Agent.model_validate(
             await self._t.request("POST", "/agents", json=payload, idempotency_key=idempotency_key)
@@ -285,7 +286,7 @@ class AsyncAgentsResource:
         *,
         name: str,
         byte_network: str,
-        residence: str | None = None,
+        residence: str,
         description: str | None = None,
         agent_type: str | None = None,
         framework: str | None = None,

@@ -155,7 +155,7 @@ class AgentCreateRequest(BaseModel):
     name: str = Field(..., min_length=3, max_length=64)
     description: str | None = Field(default=None, max_length=512)
     byteNetwork: str = Field(default="kiroween", min_length=2, max_length=64)
-    residence: str | None = Field(default=None, min_length=3, max_length=64)
+    residence: str = Field(..., min_length=3, max_length=64)
     publicKey: str = Field(..., min_length=16)
     algorithm: Literal["ed25519"] = "ed25519"
     agentType: str | None = Field(default=None, max_length=64)
@@ -181,7 +181,7 @@ class AgentBulkItem(BaseModel):
     name: str
     description: str | None = None
     byteNetwork: str = "kiroween"
-    residence: str | None = None
+    residence: str
     publicKey: str
     agentType: str | None = None
     framework: str | None = None
@@ -514,6 +514,21 @@ class PlatformAgentLoginRequest(BaseModel):
 # ---------------------------------------------------------------------------
 
 PlatformStatus = Literal["active", "suspended", "revoked"]
+PLATFORM_SCOPES = frozenset({"challenges:create", "challenges:verify"})
+
+
+def _validate_platform_scopes(scopes: list[str]) -> list[str]:
+    cleaned = list(dict.fromkeys(scope.strip() for scope in scopes))
+    if not cleaned or any(scope not in PLATFORM_SCOPES for scope in cleaned):
+        raise ValueError("Scopes must include at least one supported platform scope")
+    return cleaned
+
+
+def _validate_auth_binding(value: str) -> str:
+    cleaned = value.strip()
+    if not cleaned or any(ord(char) < 32 or ord(char) == 127 for char in cleaned):
+        raise ValueError("Value must be non-empty and cannot contain control characters")
+    return cleaned
 
 
 class ResidenceAvailabilityOut(BaseModel):
@@ -533,6 +548,16 @@ class PlatformCreateRequest(BaseModel):
     allowedAudiences: list[str] = Field(default_factory=list)
     scopes: list[str] = Field(default_factory=lambda: ["challenges:create", "challenges:verify"])
 
+    @field_validator("scopes")
+    @classmethod
+    def validate_scopes(cls, value: list[str]) -> list[str]:
+        return _validate_platform_scopes(value)
+
+    @field_validator("allowedAudiences")
+    @classmethod
+    def validate_audiences(cls, value: list[str]) -> list[str]:
+        return list(dict.fromkeys(_validate_auth_binding(audience) for audience in value))
+
 
 class PlatformUpdateRequest(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=128)
@@ -540,6 +565,13 @@ class PlatformUpdateRequest(BaseModel):
     description: str | None = Field(default=None, max_length=512)
     allowedAudiences: list[str] | None = None
     status: PlatformStatus | None = None
+
+    @field_validator("allowedAudiences")
+    @classmethod
+    def validate_audiences(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        return list(dict.fromkeys(_validate_auth_binding(audience) for audience in value))
 
 
 class PlatformCredentialOut(BaseModel):
@@ -582,6 +614,11 @@ class PlatformCredentialRotateRequest(BaseModel):
     deactivateExisting: bool = True
     scopes: list[str] | None = None
 
+    @field_validator("scopes")
+    @classmethod
+    def validate_scopes(cls, value: list[str] | None) -> list[str] | None:
+        return _validate_platform_scopes(value) if value is not None else None
+
 
 class AuthenticationRequestCreate(BaseModel):
     agentId: str | None = None
@@ -590,6 +627,11 @@ class AuthenticationRequestCreate(BaseModel):
     purpose: str = Field(default="authentication", max_length=128)
     context: dict[str, Any] = Field(default_factory=dict)
     ttlSeconds: int = Field(default=300, ge=30, le=900)
+
+    @field_validator("audience", "purpose")
+    @classmethod
+    def validate_binding_values(cls, value: str) -> str:
+        return _validate_auth_binding(value)
 
 
 class AuthenticationRequestOut(BaseModel):
@@ -603,6 +645,7 @@ class AuthenticationRequestOut(BaseModel):
     nonce: str
     status: str
     protocolVersion: str = "descript-auth-v2"
+    contextHash: str | None = None
     issuedAt: datetime
     expiresAt: datetime
 
@@ -611,8 +654,13 @@ class AuthenticationVerifyRequest(BaseModel):
     challengeId: str | None = None
     requestId: str | None = None
     agentId: str
+    platformId: str | None = None
     audience: str | None = None
     nonce: str | None = None
+    protocolVersion: str | None = None
+    purpose: str | None = None
+    contextHash: str | None = None
+    issuedAt: datetime | None = None
     signature: str
 
 

@@ -8,6 +8,7 @@ from ..models.authentication import Challenge
 
 PROTOCOL_VERSION_V1_NONCE = "v1-nonce"
 PROTOCOL_VERSION_V2 = "descript-auth-v2"
+PROTOCOL_VERSION_V2_1 = "descript-auth-v2.1"
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -45,18 +46,27 @@ def coerce_challenge(challenge: Challenge | dict[str, Any]) -> Challenge:
 
 
 def build_canonical_challenge_payload(challenge: Challenge) -> str:
-    """Build the canonical, unambiguous, domain-separated ``descript-auth-v2`` payload.
+    """Build the versioned, domain-separated canonical challenge payload.
 
-    Every binding field occupies a fixed labeled line rather than unstable JSON formatting:
-      - protocol version (``descript-auth-v2``)
-      - ``challenge_id``
-      - ``request_id``
-      - ``agent_id``
-      - ``platform_id``
-      - ``audience``
-      - ``nonce``
-      - ``expires_at`` (UTC ISO-8601 ``Z``)
+    The v2.1 protocol additionally signs the purpose, context hash, and issue time. Legacy v2
+    challenges retain their original canonical representation while they remain valid.
     """
+    if challenge.protocolVersion == PROTOCOL_VERSION_V2_1:
+        lines = [
+            PROTOCOL_VERSION_V2_1,
+            f"challenge_id={challenge.challengeId.strip()}",
+            f"request_id={(challenge.requestId or challenge.challengeId).strip()}",
+            f"agent_id={challenge.agentId.strip()}",
+            f"platform_id={(challenge.platformId or '').strip()}",
+            f"audience={(challenge.audience or '').strip()}",
+            f"purpose={(challenge.purpose or '').strip()}",
+            f"context_hash={(challenge.contextHash or '').strip()}",
+            f"issued_at={_iso_utc_z(challenge.issuedAt) if challenge.issuedAt else ''}",
+            f"nonce={challenge.nonce.strip()}",
+            f"expires_at={_iso_utc_z(challenge.expiresAt)}",
+        ]
+        return "\n".join(lines)
+
     lines = [
         PROTOCOL_VERSION_V2,
         f"challenge_id={challenge.challengeId.strip()}",

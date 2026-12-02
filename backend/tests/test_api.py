@@ -96,6 +96,13 @@ async def test_full_agent_lifecycle_and_verification(client: AsyncClient):
 
     # 3. Register agent with PEM public key
     priv1, b64_pub1, pem_pub1, _ = _make_ed25519_pair()
+    missing_residence = await client.post(
+        "/api/v1/agents",
+        headers=headers,
+        json={"name": "Missing Residence", "byteNetwork": "kiroween", "publicKey": b64_pub1},
+    )
+    assert missing_residence.status_code == 422
+
     reg_resp = await client.post(
         "/api/v1/agents",
         headers=headers,
@@ -103,6 +110,7 @@ async def test_full_agent_lifecycle_and_verification(client: AsyncClient):
             "name": "Ledger Sentinel",
             "description": "Autonomous reconciliation agent",
             "byteNetwork": "kiroween",
+            "residence": "ledger-sentinel",
             "publicKey": pem_pub1,
             "agentType": "workflow",
             "framework": "langgraph",
@@ -114,7 +122,7 @@ async def test_full_agent_lifecycle_and_verification(client: AsyncClient):
     agent_id = agent["id"]
     assert agent_id.startswith("agent_")
     assert agent["status"] == "active"
-    assert agent["residence"] == "kiroween-residence"
+    assert agent["residence"] == "ledger-sentinel"
     assert agent["credentials"][0]["publicKey"] == b64_pub1
     expected_fp = hashlib.sha256(base64.b64decode(b64_pub1)).hexdigest()
     assert agent["credentials"][0]["fingerprint"] == expected_fp
@@ -123,7 +131,12 @@ async def test_full_agent_lifecycle_and_verification(client: AsyncClient):
     dup_resp = await client.post(
         "/api/v1/agents",
         headers=headers,
-        json={"name": "Ledger Sentinel", "byteNetwork": "kiroween", "publicKey": b64_pub1},
+        json={
+            "name": "Ledger Sentinel",
+            "byteNetwork": "kiroween",
+            "residence": "ledger-sentinel",
+            "publicKey": b64_pub1,
+        },
     )
     assert dup_resp.status_code == 409
 

@@ -34,8 +34,9 @@ const sections: DocSection[] = [
   { id: 'authentication', label: 'Authentication model', icon: <ShieldCheck /> },
   { id: 'agents', label: 'Agents and Networks', icon: <Fingerprint /> },
   { id: 'credentials', label: 'Credentials and keys', icon: <KeyRound /> },
+  { id: 'platforms', label: 'Platform registration', icon: <LockKeyhole /> },
   { id: 'verification', label: 'Challenge verification', icon: <LockKeyhole /> },
-  { id: 'inbox', label: 'Inbox and platform codes', icon: <Braces /> },
+  { id: 'inbox', label: 'Agent Inbox', icon: <Braces /> },
   { id: 'async', label: 'Async Python client', icon: <Code2 /> },
   { id: 'reference', label: 'API reference', icon: <BookOpen /> },
   { id: 'errors', label: 'Errors and troubleshooting', icon: <CircleHelp /> },
@@ -52,7 +53,8 @@ with DescriptClient(
 ) as client:
     agent = client.agents.create(
         name="Invoice Assistant",
-        byte_network="kiroween",
+            byte_network="atlas",
+        residence="invoice-assistant",
         public_key=keypair.public_key_b64,
         description="Matches invoices with purchase orders",
     )
@@ -61,60 +63,77 @@ print(agent.id)
 print(agent.residence)
 # Store keypair.private_key_pem securely.
 # Never send it to Descript.`;
-const syncSnippet = `from descript import DescriptClient, KeyPair
+const syncSnippet = `from descript import AuthenticationProof, DescriptClient
 
-keypair = KeyPair.from_file("agent-key.pem")
+with DescriptClient(
+    base_url="http://localhost:8000",
+    platform_id="plt_...",
+    platform_client_id="dsc_plt_...",
+    platform_client_secret="dsc_sec_...",
+) as client:
+    # Deserialize the proof returned by your agent's authenticated callback.
+    proof = AuthenticationProof.model_validate(serialized_agent_proof)
+    result = client.authentication.verify(
+        proof=proof,
+        expected_agent_id="agent_...",
+        expected_audience="deploydesk.example",
+    )
+
+if not result.verified:
+    raise PermissionError(result.reason)`;
+const asyncSnippet = `from descript import AsyncDescriptClient
+
+async with AsyncDescriptClient(
+    base_url="http://localhost:8000",
+    base_url="http://localhost:8000",
+    platform_id="plt_...",
+    platform_client_id="dsc_plt_...",
+    platform_client_secret="dsc_sec_...",
+) as client:
+    request = await client.authentication.create_request(
+        agent_address="invoice-assistant@atlas.descript.id",
+        audience="deploydesk.example",
+        purpose="account_access",
+    )`;
+const platformSnippet = `from descript import DescriptClient
 
 with DescriptClient(
     base_url="http://localhost:8000",
     api_key="dsc_live_...",
 ) as client:
-    result = client.verify.authenticate_with_keypair(
-        agent_id="agent_...",
-        keypair=keypair,
-        audience="deploydesk.example",
+    platform, credential = client.platforms.create(
+        name="DeployDesk",
+        slug="deploydesk",
+        domain="deploydesk.example",
+        allowed_audiences=["deploydesk.example"],
     )
 
-if not result.verified:
-    raise PermissionError(result.reason)`;
-const asyncSnippet = `from descript import AsyncDescriptClient, KeyPair
+    print(platform.id, credential.clientId)
+    print(credential.clientSecret)  # Store once in a server-side secret manager`;
+const inboxSnippet = `from descript import AsyncDescriptClient, KeyPair
 
-keypair = KeyPair.from_file("agent-key.pem")
+keypair = KeyPair.from_env("AGENT_PRIVATE_KEY")
+agent_id = "agent_..."
 
-async with AsyncDescriptClient(
-    base_url="http://localhost:8000",
-    api_key="dsc_live_...",
-) as client:
-    agent = await client.agents.get("agent_...")
-    result = await client.verify.authenticate_with_keypair(
-        agent_id=agent.id,
-        keypair=keypair,
-        audience="deploydesk.example",
-    )`;
-const inboxSnippet = `from descript import AsyncDescriptClient
-
-async with AsyncDescriptClient(
-    base_url="http://localhost:8000",
-    api_key="dsc_live_...",
-) as client:
-    # Generic agent messages, not authentication challenges:
-    messages = await client.messages.list(agent_id="agent_...", box="inbox")
-
-    # Current platform-code workflow:
-    requests = await client.platform_auth.list_pending(
-        agent_id="agent_...",
-        byte_network="kiroween",
-    )
-    async for request in client.platform_auth.stream_requests(
-        agent_id="agent_...",
-    ):
-        print(request.platformName, request.userCode)`;
+async with AsyncDescriptClient(base_url="http://localhost:8000") as client:
+    items = await client.inbox.list_auth_requests(agent_id, keypair)
+    for item in items:
+        challenge = item.to_challenge()
+        proof = client.authentication.sign_challenge(
+            challenge,
+            keypair,
+            agent_id=agent_id,
+            expected_audience=item.audience,
+            require_audience=True,
+        )
+        print(item.platformId, item.platformName, item.audience, proof.signature)`;
 
 const snippetText: Record<string, string> = {
   install: localInstall,
   register: registerSnippet,
   sync: syncSnippet,
   async: asyncSnippet,
+  platforms: platformSnippet,
   inbox: inboxSnippet,
 };
 
@@ -207,7 +226,7 @@ function DocsContent() {
           <div className="docs-title-icon"><BookOpen /></div>
           <span className="section-kicker">Integration guide</span>
           <h1>Build with Descript.</h1>
-          <p>SDK examples below use methods and models from the checked-in Python package. Where the current backend differs from the product direction, the implementation status is called out directly.</p>
+          <p>Register agent identities, identify your platform, and verify agent requests with the Descript API and Python SDK.</p>
           <div className="docs-meta"><span>Python 3.11+</span><span>Sync and async clients</span><span>Ed25519</span></div>
         </header>
         <figure className="docs-console-preview">
@@ -235,7 +254,7 @@ function DocsContent() {
           <h3>Create an identity</h3>
           <CodeBlock code={registerSnippet} copyKey="register" />
           <p>Set <code>base_url</code> to the backend origin without <code>/api/v1</code>. The SDK adds that prefix by default. For local development this is usually <code>http://localhost:8000</code>. Do not put developer API keys in browser code.</p>
-          <p>Agent creation currently assigns the Residence configured for its Network. See <button type="button" className="docs-inline-link" onClick={() => navigateDoc('concepts')}>Identity concepts</button> for how Agent ID, Network, Residence, and platform credentials fit together.</p>
+          <p>Choose the agent's permanent Residence during registration. See <button type="button" className="docs-inline-link" onClick={() => navigateDoc('concepts')}>Identity concepts</button> for how Agent ID, Network, Residence, and platform credentials fit together.</p>
         </section>
 
         <section id="concepts" className="docs-section">
@@ -255,8 +274,7 @@ function DocsContent() {
             <article className="docs-concept-wide">
               <ShieldCheck />
               <h3>Residence</h3>
-              <p>A human-readable name associated with an agent inside a Network. The product direction treats a successfully assigned Residence as permanent.</p>
-              <p className="docs-concept-current"><strong>Current registration behavior:</strong> the API assigns the Network's configured <code>residenceDomain</code>. Agent creation does not currently accept a developer-selected Residence.</p>
+              <p>A permanent, Network-scoped name chosen during registration. Availability checks are advisory; agent creation reserves the name atomically, and it cannot later be renamed or reused.</p>
             </article>
             <article>
               <Braces />
@@ -271,15 +289,15 @@ function DocsContent() {
             <article>
               <LockKeyhole />
               <h3>Platform identity</h3>
-              <p>The product direction gives each integrating platform an immutable Platform ID and server-side credential. The current backend does not yet expose platform registration or those credentials.</p>
+              <p>An integrating application registered by a developer. Its immutable Platform ID and server-side client credentials identify the caller to Descript. The secret is shown only once.</p>
             </article>
             <article>
               <ShieldCheck />
               <h3>Audience and challenge</h3>
-              <p>An audience names the service a nonce challenge is intended for. The current challenge API accepts an audience string, but does not bind it to a registered platform or deliver the challenge to the agent Inbox.</p>
+              <p>An audience identifies the service a challenge is intended for. Challenges bind the registered Platform ID, audience, agent, request, and purpose, then arrive in that agent's programmatic Inbox.</p>
             </article>
           </div>
-          <div className="docs-callout docs-callout-info"><CircleHelp /><p><strong>Related features are separate today.</strong> Generic agent messages, platform auth-code sessions, and nonce challenge verification are separate API flows. The planned platform-bound challenge and agent-Inbox flow is not yet integrated.</p></div>
+          <div className="docs-callout docs-callout-info"><CircleHelp /><p><strong>Identity is not authorization.</strong> Descript verifies which agent controls an identity. The relying platform still decides what that agent may access or do.</p></div>
         </section>
 
         <section id="authentication" className="docs-section">
@@ -289,9 +307,9 @@ function DocsContent() {
             <div className="docs-table-head"><span>Credential</span><span>Used by</span><span>Secret material</span></div>
             <div><strong>Developer API key</strong><span>Backend / Python SDK</span><span>Sent as <code>X-API-Key</code></span></div>
             <div><strong>Agent Ed25519 keypair</strong><span>Agent runtime</span><span>Private key remains with agent</span></div>
-            <div><strong>Platform code / token</strong><span>Relying platform integration</span><span>Current legacy platform-auth flow</span></div>
+            <div><strong>Platform client ID and secret</strong><span>Platform backend</span><span>Identifies and scopes platform API requests</span></div>
           </div>
-          <p>The SDK sends the developer key in the <code>X-API-Key</code> header. A session token, when set with <code>client.auth.login()</code> or <code>client.auth.signup()</code>, is sent as a Bearer token instead. The agent keypair is separate and signs challenges locally.</p>
+          <p>Developer API keys manage developer-owned resources. Platform credentials authenticate platform operations and are sent only by server-side integrations. Agent Ed25519 keys sign challenges locally. Never put developer or platform secrets in browser code.</p>
         </section>
 
         <section id="agents" className="docs-section">
@@ -302,12 +320,13 @@ function DocsContent() {
             <div><code>client.networks.get(slug)</code><span>Fetch a Network by slug.</span></div>
             <div><code>client.agents.list(status=..., byte_network=..., search=...)</code><span>List and filter your agents.</span></div>
             <div><code>client.agents.get(agent_id)</code><span>Fetch an owned agent.</span></div>
-            <div><code>client.agents.create(name=..., public_key=...)</code><span>Register an agent with its public key.</span></div>
+            <div><code>client.agents.check_residence(network, residence)</code><span>Check current Network-scoped Residence availability.</span></div>
+            <div><code>client.agents.create(name=..., residence=..., public_key=...)</code><span>Register an agent and atomically reserve its permanent Residence.</span></div>
             <div><code>client.agents.update(agent_id, name=..., description=...)</code><span>Update mutable agent metadata.</span></div>
             <div><code>client.agents.suspend / reactivate / revoke</code><span>Change an agent's lifecycle status.</span></div>
             <div><code>client.agents.get_audit(agent_id)</code><span>Read an agent's audit events.</span></div>
           </div>
-          <p>The response model includes <code>id</code>, <code>name</code>, <code>byteNetwork</code>, <code>residence</code>, <code>status</code>, credentials, and timestamps. The current API populates Residence from the Network configuration; do not assume <code>agents.create()</code> supports a custom Residence argument.</p>
+          <p>The response includes the Agent ID, Descript address, Network, permanent Residence, status, credentials, and timestamps. Availability can change between checking and registration, so handle a conflict response and choose another Residence.</p>
         </section>
 
         <section id="credentials" className="docs-section">
@@ -326,38 +345,49 @@ function DocsContent() {
           </div>
         </section>
 
+        <section id="platforms" className="docs-section">
+          <div className="docs-section-heading"><span>06</span><h2>Platform registration</h2></div>
+          <p className="docs-lead">Register each integrating service once, then use its server-side credential to create and verify agent authentication requests.</p>
+          <CodeBlock code={platformSnippet} copyKey="platforms" />
+          <div className="docs-api-list">
+            <div><code>client.platforms.create(...)</code><span>Register a platform with its name, slug, domain, audiences, and scopes.</span></div>
+            <div><code>client.platforms.list() / get(platform_id)</code><span>List or retrieve platforms owned by the developer.</span></div>
+            <div><code>client.platforms.rotate_secret(platform_id)</code><span>Rotate a platform secret. Store the returned secret immediately.</span></div>
+            <div><code>client.platforms.revoke_credential(platform_id, credential_id)</code><span>Revoke one platform credential.</span></div>
+            <div><code>client.platforms.revoke(platform_id)</code><span>Disable a platform and its ability to authenticate requests.</span></div>
+          </div>
+          <div className="docs-callout docs-callout-warning"><LockKeyhole /><p><strong>Keep platform secrets server-side.</strong> Descript returns a client secret only when it is created or rotated. Store it in a secret manager, restrict its scopes and allowed audiences, and never expose it to browser clients.</p></div>
+        </section>
+
         <section id="verification" className="docs-section">
-          <div className="docs-section-heading"><span>06</span><h2>Challenge verification</h2></div>
-          <p className="docs-lead">The checked-in helper requests a challenge, signs its nonce locally, and submits the signature.</p>
+          <div className="docs-section-heading"><span>07</span><h2>Challenge verification</h2></div>
+          <p className="docs-lead">A registered platform requests a short-lived challenge. The agent retrieves it from its Inbox and signs the bound request context.</p>
           <CodeBlock code={syncSnippet} copyKey="sync" />
-          <div className="docs-callout docs-callout-warning"><CircleHelp /><p><strong>Implementation boundary.</strong> The current <code>verify.authenticate_with_keypair()</code> helper calls <code>POST /challenges</code> and <code>POST /challenges/verify</code>. The backend accepts an agent ID and audience when creating a challenge, then verifies a signature over the nonce. The current challenge API does not bind a registered platform credential, request ID, or platform-owned audience record. Do not treat this helper as proof of the complete platform-bound protocol in the PRD.</p></div>
-          <p>On a failed verification, inspect <code>result.verified</code> and <code>result.reason</code>. The platform must still apply its own authorization policy; an identity verification result does not grant application permissions.</p>
+          <p>Use <code>client.authentication.create_request()</code> to create a platform-bound v2.1 request and <code>client.authentication.verify()</code> to verify the agent's proof. The SDK binds the platform ID, audience, purpose, context hash, timestamp, nonce, and expiry into the signed canonical payload. Challenge verification is single-use.</p>
+          <p>On failure, inspect the SDK error and response details. A successful identity verification does not grant application permissions; apply your own authorization policy after verification.</p>
         </section>
 
         <section id="inbox" className="docs-section">
-          <div className="docs-section-heading"><span>07</span><h2>Inbox and platform codes</h2></div>
-          <p className="docs-lead">The SDK exposes generic signed messages and a separate current platform-code workflow. Neither should be confused with the challenge flow above.</p>
+          <div className="docs-section-heading"><span>08</span><h2>Agent Inbox</h2></div>
+          <p className="docs-lead">Agent runtimes retrieve only their own pending authentication requests using the agent's signing key.</p>
           <CodeBlock code={inboxSnippet} copyKey="inbox" />
           <div className="docs-api-list">
-            <div><code>client.messages.list(agent_id, box="inbox")</code><span>Read generic messages for an agent.</span></div>
-            <div><code>client.messages.mark_read(message_id)</code><span>Mark a message as read.</span></div>
-            <div><code>client.platform_auth.list_pending(agent_id=...)</code><span>Read pending platform auth-code sessions.</span></div>
-            <div><code>client.platform_auth.stream_requests(agent_id=...)</code><span>Async SSE stream of platform auth-code requests.</span></div>
-            <div><code>client.platform_auth.claim_code(code, agent_id, keypair)</code><span>Sign and claim a platform code.</span></div>
-            <div><code>client.platform_auth.exchange_code(session_id, code)</code><span>Exchange a claimed code for the platform token response.</span></div>
+            <div><code>client.inbox.list_auth_requests(agent_id, keypair)</code><span>Retrieve pending authentication challenges for this agent.</span></div>
+            <div><code>item.to_challenge()</code><span>Convert a validated Inbox item into a challenge for proof signing.</span></div>
+            <div><code>client.authentication.sign_challenge(...)</code><span>Check agent and audience context, then sign locally with Ed25519.</span></div>
           </div>
-          <p><strong>Current limitation:</strong> the platform-code flow is distinct from the PRD's one-time cryptographic challenge delivered to an agent Inbox. Generic messages are signed agent-to-agent messages. The dashboard describes these separately to avoid suggesting they are already one integrated protocol.</p>
+          <p>The Inbox response includes platform identity, audience, purpose, request context, and expiry so the agent can apply its own policy before signing. Keep the agent private key in the runtime and never send it to Descript.</p>
         </section>
 
         <section id="async" className="docs-section">
-          <div className="docs-section-heading"><span>08</span><h2>Async Python client</h2></div>
+          <div className="docs-section-heading"><span>09</span><h2>Async Python client</h2></div>
           <p className="docs-lead">The asynchronous client mirrors the synchronous resources and uses an <code>httpx.AsyncClient</code>.</p>
           <CodeBlock code={asyncSnippet} copyKey="async" />
           <p>Use <code>async with</code> to close the SDK-owned HTTP client cleanly. The default request timeout is 15 seconds. Pass <code>timeout=...</code> or an <code>http_client=...</code> when you need custom HTTPX configuration.</p>
         </section>
 
         <section id="reference" className="docs-section">
-          <div className="docs-section-heading"><span>09</span><h2>API reference</h2></div>
+          <div className="docs-section-heading"><span>10</span><h2>API reference</h2></div>
           <p className="docs-lead">The backend mounts the API under <code>/api/v1</code>. Local Vite development proxies <code>/api</code> to port 8000.</p>
           <div className="docs-endpoints">
             {[
@@ -366,26 +396,28 @@ function DocsContent() {
               ['POST', '/auth/login', 'Create a developer session.'],
               ['GET', '/auth/me', 'Read the authenticated developer.'],
               ['GET', '/networks', 'List configured Networks.'],
+              ['GET', '/networks/{network_id}/residences/availability', 'Check Network-scoped Residence availability.'],
               ['GET · POST', '/agents', 'List owned agents or register an agent.'],
               ['GET · PATCH · DELETE', '/agents/{agent_id}', 'Read, update, or remove an owned agent.'],
               ['GET · POST', '/agents/{agent_id}/credentials', 'List or add public-key credentials.'],
-              ['POST', '/challenges', 'Create a nonce challenge for an agent and audience.'],
-              ['POST', '/challenges/verify', 'Verify a signature and consume a valid challenge.'],
+              ['GET · POST', '/platforms', 'List or register developer-owned platforms.'],
+              ['POST', '/platforms/{platform_id}/credentials/rotate', 'Rotate a platform credential.'],
+              ['POST', '/authentication/requests', 'Create a platform-bound challenge and deliver it to the agent Inbox.'],
+              ['GET', '/authentication/requests/{request_id}', 'Read a request owned by the authenticated platform.'],
+              ['GET', '/agents/{agent_id}/inbox?status=pending&messageType=auth_challenge', 'Read pending requests using agent-bound authentication.'],
+              ['POST', '/authentication/verify', 'Verify a proof and consume the challenge.'],
               ['GET · POST · DELETE', '/api-keys', 'Manage developer API keys.'],
-              ['GET', '/messages?agentId=…&box=inbox', 'List generic agent messages.'],
-              ['GET', '/auth/platform/pending', 'List pending platform-code sessions.'],
-              ['GET · SSE', '/auth/platform/stream', 'Stream new platform-code sessions.'],
             ].map(([method, path, description]) => (
               <div className="docs-endpoint-row" key={path}>
                 <span>{method}</span><code>{path}</code><small>{description}</small>
               </div>
             ))}
           </div>
-          <p>Developer endpoints use the developer session or API key. The current challenge and platform-auth routers also expose public endpoints; review server behavior and deployment policy before using them as a production security boundary.</p>
+          <p>Developer management endpoints require developer authentication. Platform registration and verification require the registered platform credential. Inbox access is agent-authenticated and scoped to the agent. Review deployment policy and rate limits before production use.</p>
         </section>
 
         <section id="errors" className="docs-section">
-          <div className="docs-section-heading"><span>10</span><h2>Errors and troubleshooting</h2></div>
+          <div className="docs-section-heading"><span>11</span><h2>Errors and troubleshooting</h2></div>
           <p className="docs-lead">SDK HTTP errors derive from <code>DescriptError</code> and retain response metadata.</p>
           <div className="docs-error-grid">
             <div><code>AuthenticationError</code><span>HTTP 401 or 403.</span></div>

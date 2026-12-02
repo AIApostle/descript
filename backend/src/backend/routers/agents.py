@@ -225,37 +225,31 @@ async def _create_agent_with_residence(
 
     pub_b64, pub_pem, fingerprint = _parse_key_or_400(payload.publicKey)
 
-    norm_res: str | None = None
-    derived_address: str | None = None
-    stored_residence = network.residence_domain
-
-    if payload.residence is not None:
-        norm_res = normalize_residence_or_400(payload.residence)
-        existing_res = (
-            await db.execute(
-                select(ResidenceReservation).where(
-                    ResidenceReservation.network_slug == network.slug,
-                    ResidenceReservation.normalized_residence == norm_res,
-                )
+    norm_res = normalize_residence_or_400(payload.residence)
+    existing_res = (
+        await db.execute(
+            select(ResidenceReservation).where(
+                ResidenceReservation.network_slug == network.slug,
+                ResidenceReservation.normalized_residence == norm_res,
             )
-        ).scalar_one_or_none()
-        if existing_res is not None:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail={
-                    "error": "RESIDENCE_UNAVAILABLE",
-                    "message": f"Residence '{norm_res}' is permanently reserved in Network '{network.slug}'",
-                },
-            )
-        stored_residence = norm_res
-        derived_address = format_agent_address(norm_res, network.residence_domain)
+        )
+    ).scalar_one_or_none()
+    if existing_res is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "error": "RESIDENCE_UNAVAILABLE",
+                "message": f"Residence '{norm_res}' is permanently reserved in Network '{network.slug}'",
+            },
+        )
+    derived_address = format_agent_address(norm_res, network.residence_domain)
 
     agent = Agent(
         owner_id=actor.user.id,
         name=payload.name,
         description=payload.description.strip() if payload.description else None,
         byte_network=network.slug,
-        residence=stored_residence,
+        residence=norm_res,
         address=derived_address,
         status="active",
         agent_type=payload.agentType,
@@ -267,39 +261,38 @@ async def _create_agent_with_residence(
     db.add(agent)
     await db.flush()
 
-    if norm_res is not None and payload.residence is not None:
-        reservation = ResidenceReservation(
-            network_slug=network.slug,
-            normalized_residence=norm_res,
-            display_residence=payload.residence.strip(),
-            agent_id=agent.id,
-            status="reserved",
-        )
-        db.add(reservation)
-        try:
-            await db.flush()
-        except IntegrityError as exc:
-            await db.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail={
-                    "error": "RESIDENCE_UNAVAILABLE",
-                    "message": f"Residence '{norm_res}' is already reserved in Network '{network.slug}'",
-                },
-            ) from exc
+    reservation = ResidenceReservation(
+        network_slug=network.slug,
+        normalized_residence=norm_res,
+        display_residence=payload.residence.strip(),
+        agent_id=agent.id,
+        status="reserved",
+    )
+    db.add(reservation)
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "error": "RESIDENCE_UNAVAILABLE",
+                "message": f"Residence '{norm_res}' is already reserved in Network '{network.slug}'",
+            },
+        ) from exc
 
-        db.add(
-            AuditEvent(
-                agent_id=agent.id,
-                resource_type="residence",
-                resource_id=reservation.id,
-                actor_type=actor.actor_type,
-                actor_id=actor.actor_id,
-                event_type="residence.reserved",
-                summary=f"Permanently reserved '{derived_address}' in '{network.slug}'",
-                event_metadata={"network": network.slug, "residence": norm_res, "address": derived_address},
-            )
+    db.add(
+        AuditEvent(
+            agent_id=agent.id,
+            resource_type="residence",
+            resource_id=reservation.id,
+            actor_type=actor.actor_type,
+            actor_id=actor.actor_id,
+            event_type="residence.reserved",
+            summary=f"Permanently reserved '{derived_address}' in '{network.slug}'",
+            event_metadata={"network": network.slug, "residence": norm_res, "address": derived_address},
         )
+    )
 
     cred = Credential(
         agent_id=agent.id,
@@ -321,7 +314,7 @@ async def _create_agent_with_residence(
         summary=f"Registered agent '{agent.name}' in {network.slug} ({derived_address or network.residence_domain})",
         metadata={
             "byteNetwork": network.slug,
-            "residence": stored_residence,
+            "residence": norm_res,
             "address": derived_address,
             "bulk": is_bulk,
         },

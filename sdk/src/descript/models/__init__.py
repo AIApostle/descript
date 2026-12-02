@@ -22,7 +22,7 @@ from .authentication import (
     VerificationResult,
 )
 from .credentials import ApiKey, Credential, CredentialStatus, PlatformCredential
-from .inbox import AgentMessage, InboxMessage, PendingAuthRequest
+from .inbox import AgentInboxRequest, AgentMessage, InboxMessage, PendingAuthRequest
 from .network import ByteNetwork, HealthStatus, Netprint
 from .platform import Platform, PlatformStatus
 from .residence import (
@@ -38,6 +38,7 @@ __all__ = [
     "RESERVED_RESIDENCES",
     "Agent",
     "AgentClaimResult",
+    "AgentInboxRequest",
     "AgentMessage",
     "AgentStatus",
     "ApiKey",

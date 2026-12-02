@@ -34,6 +34,8 @@ class Challenge(BaseModel):
     purpose: str | None = None
     issuedAt: datetime | None = None
     protocolVersion: str | None = None
+    contextHash: str | None = None
+    status: str | None = None
 
     @property
     def challenge_id(self) -> str:
@@ -72,13 +74,16 @@ class AuthenticationProof(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True)
 
-    protocolVersion: Literal["v1-nonce", "descript-auth-v2"] = "v1-nonce"
+    protocolVersion: Literal["v1-nonce", "descript-auth-v2", "descript-auth-v2.1"] = "v1-nonce"
     challengeId: str
     agentId: str
     nonce: str
     audience: str | None = None
     requestId: str | None = None
     platformId: str | None = None
+    purpose: str | None = None
+    issuedAt: datetime | None = None
+    contextHash: str | None = None
     expiresAt: datetime
     signedAt: datetime
     canonicalPayload: str
@@ -120,6 +125,10 @@ class VerificationResult(BaseModel):
     credentialId: str | None = None
     fingerprint: str | None = None
     byteNetwork: str | None = None
+    address: str | None = None
+    platformId: str | None = None
+    audience: str | None = None
+    errorCode: str | None = None
     reason: str | None = None
     verifiedAt: datetime
 

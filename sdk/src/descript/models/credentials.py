@@ -81,18 +81,20 @@ class ApiKey(BaseModel):
 
 
 class PlatformCredential(BaseModel):
-    """Server-side platform credential model (for proposed /api/v1/platforms contract)."""
+    """Server-side platform credential metadata and one-time secret response."""
 
     model_config = ConfigDict(populate_by_name=True)
 
     id: str
     platformId: str
     clientId: str
-    keyPrefix: str | None = None
+    secretPrefix: str | None = None
     scopes: list[str] = Field(default_factory=list)
     status: CredentialStatus = "active"
     createdAt: datetime
+    rotatedAt: datetime | None = None
     revokedAt: datetime | None = None
+    lastUsedAt: datetime | None = None
     clientSecret: str | None = Field(default=None, repr=False)
 
     @property
@@ -102,3 +104,7 @@ class PlatformCredential(BaseModel):
     @property
     def client_id(self) -> str:
         return self.clientId
+
+    @property
+    def client_secret(self) -> str | None:
+        return self.clientSecret

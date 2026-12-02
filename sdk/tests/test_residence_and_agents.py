@@ -9,7 +9,6 @@ from descript import (
     Descript,
     KeyPair,
     NotFoundError,
-    UnsupportedBackendOperationError,
     ValidationError,
     format_agent_address,
     normalize_residence,
@@ -46,7 +45,8 @@ def test_agent_creation_never_sends_private_key_and_blocks_immutable_updates(det
                     "name": body["name"],
                     "description": body.get("description"),
                     "byteNetwork": body["byteNetwork"],
-                    "residence": "devtools.descript.id",
+                    "residence": body["residence"],
+                    "address": f'{body["residence"]}@developer-devtools.descript.id',
                     "status": "active",
                     "capabilities": body.get("capabilities", []),
                     "publicMetadata": body.get("publicMetadata", {}),
@@ -64,7 +64,8 @@ def test_agent_creation_never_sends_private_key_and_blocks_immutable_updates(det
                     "name": body.get("name", "Updated"),
                     "description": body.get("description"),
                     "byteNetwork": "developer-devtools",
-                    "residence": "devtools.descript.id",
+                    "residence": "devtools",
+                    "address": "devtools@developer-devtools.descript.id",
                     "status": "active",
                     "capabilities": [],
                     "publicMetadata": {},
@@ -78,6 +79,18 @@ def test_agent_creation_never_sends_private_key_and_blocks_immutable_updates(det
                 404,
                 json={"detail": {"error": "AGENT_NOT_FOUND", "message": "Agent not found"}},
             )
+        if request.method == "GET" and request.url.path.endswith("/residences/availability"):
+            assert request.url.params["name"] == "reviewer"
+            return httpx.Response(
+                200,
+                json={
+                    "network": "developer-devtools",
+                    "residence": "reviewer",
+                    "normalizedResidence": "reviewer",
+                    "address": "reviewer@developer-devtools.descript.id",
+                    "status": "available",
+                },
+            )
         return httpx.Response(500)
 
     http = httpx.Client(base_url="http://testserver", transport=httpx.MockTransport(handler))
@@ -90,6 +103,7 @@ def test_agent_creation_never_sends_private_key_and_blocks_immutable_updates(det
         agent, generated_kp = client.agents.create_with_generated_key(
             name="Code Reviewer",
             byte_network="developer-devtools",
+            residence="devtools",
             capabilities=["code:review"],
         )
         assert agent.agent_id == "agent_123"
@@ -110,9 +124,9 @@ def test_agent_creation_never_sends_private_key_and_blocks_immutable_updates(det
             with pytest.raises(ValidationError, match="immutable"):
                 client.agents.update("agent_123", **{immutable_kw: "hacked"})  # type: ignore[arg-type]
 
-        # check_residence raises UnsupportedBackendOperationError rather than faking availability
-        with pytest.raises(UnsupportedBackendOperationError):
-            client.agents.check_residence("developer-devtools", "reviewer")
+        availability = client.agents.check_residence("developer-devtools", "reviewer")
+        assert availability.status == "available"
+        assert availability.address == "reviewer@developer-devtools.descript.id"
 
         with pytest.raises(NotFoundError):
             client.agents.get("missing")

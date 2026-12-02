@@ -42,6 +42,7 @@ export interface Bytecript {
   description?: string | null;
   byteNetwork: string;
   residence: string;
+  address?: string | null;
   status: AgentStatus;
   credentials: BytecriptCredentialClaim[];
   issuedAt: string;
@@ -70,6 +71,7 @@ export interface AgentCreateDTO {
   name: string;
   description?: string;
   byteNetwork: string;
+  residence: string;
   publicKey: string;
   algorithm?: 'ed25519';
   agentType?: string;
@@ -193,6 +195,74 @@ export interface PlatformPendingAuthSession {
   status: string;
   expiresAt: string;
   createdAt: string;
+}
+
+export interface ResidenceAvailability {
+  network: string;
+  residence: string;
+  normalizedResidence?: string | null;
+  address?: string | null;
+  status: 'available' | 'taken' | 'invalid';
+  reason?: string | null;
+}
+
+export type PlatformStatus = 'active' | 'suspended' | 'revoked';
+
+export interface PlatformCredential {
+  id: string;
+  platformId: string;
+  clientId: string;
+  secretPrefix: string;
+  scopes: string[];
+  status: CredentialStatus;
+  createdAt: string;
+  rotatedAt?: string | null;
+  revokedAt?: string | null;
+  lastUsedAt?: string | null;
+  clientSecret?: string;
+}
+
+export interface Platform {
+  id: string;
+  developerId: string;
+  name: string;
+  slug: string;
+  domain?: string | null;
+  description?: string | null;
+  allowedAudiences: string[];
+  status: PlatformStatus;
+  createdAt: string;
+  updatedAt: string;
+  credentials: PlatformCredential[];
+}
+
+export interface PlatformCreateDTO {
+  name: string;
+  slug: string;
+  domain?: string;
+  description?: string;
+  allowedAudiences: string[];
+  scopes: string[];
+}
+
+export interface PlatformCreateResponse {
+  platform: Platform;
+  credential: PlatformCredential;
+}
+
+export interface AgentInboxItem {
+  id: string;
+  agentId: string;
+  messageType: string;
+  challengeId?: string | null;
+  platformId?: string | null;
+  platformName?: string | null;
+  audience?: string | null;
+  payload: Record<string, unknown>;
+  status: string;
+  createdAt: string;
+  retrievedAt?: string | null;
+  expiresAt?: string | null;
 }
 
 export interface HealthStatus {

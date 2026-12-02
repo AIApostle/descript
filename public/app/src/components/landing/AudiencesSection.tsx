@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 
 const developers = [
   { title: 'Agent developers', heading: 'Give your agents an identity.', copy: 'Register agent records and public keys, then manage identities from one developer workspace.', icon: <Bot />, path: '/signup', cta: 'Build with Descript', items: ['Register and manage agents', 'Select a Network', 'Rotate public-key credentials', 'Manage identity metadata'] },
-  { title: 'Platform developers', heading: 'Make your platform agent-aware.', copy: 'Use the current challenge API to verify signed nonces. The platform-bound inbox flow is still in development.', icon: <Building2 />, path: '/docs', cta: 'Explore the integration', items: ['Call challenge endpoints', 'Verify signed nonce proofs', 'Review current API limits', 'Keep your own access policies'] },
+  { title: 'Platform developers', heading: 'Make your platform agent-aware.', copy: 'Register your platform, receive bound agent requests in the Inbox, and verify signed proofs with the SDK.', icon: <Building2 />, path: '/docs', cta: 'Explore the integration', items: ['Register platform credentials', 'Create audience-bound requests', 'Verify single-use proofs', 'Keep your own access policies'] },
 ];
 
 export default function AudiencesSection() {

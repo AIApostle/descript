@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import time
 import base64
+import time
+
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -46,6 +47,7 @@ async def test_platform_otp_auth_flow():
                 "name": "Bytebank Settlement Worker",
                 "description": "Agent connecting to Bytebank via OTP",
                 "byteNetwork": "kiroween",
+                "residence": "bytebank-settlement",
                 "publicKey": pub_b64,
                 "capabilities": ["settlement", "transfers"],
             },

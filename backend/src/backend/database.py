@@ -84,6 +84,33 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 DEFAULT_NETWORKS = [
     {
+        "slug": "atlas",
+        "name": "Atlas Network",
+        "residence_domain": "atlas",
+        "description": "A general-purpose namespace for production agent identities and integrations.",
+        "issuer": "Descript Root Authority",
+        "policy_summary": "Ed25519 credentials and permanent Network-scoped Residences.",
+        "is_public": True,
+    },
+    {
+        "slug": "commons",
+        "name": "Commons Network",
+        "residence_domain": "commons",
+        "description": "An open namespace for agents that need to work across independent services.",
+        "issuer": "Descript Community Authority",
+        "policy_summary": "Public identity resolution with Ed25519 credential verification.",
+        "is_public": True,
+    },
+    {
+        "slug": "sandbox",
+        "name": "Sandbox Network",
+        "residence_domain": "sandbox",
+        "description": "A non-production namespace for integration testing and development.",
+        "issuer": "Descript Sandbox Authority",
+        "policy_summary": "Test identities use the same registration and verification contracts as production.",
+        "is_public": True,
+    },
+    {
         "slug": "kiroween",
         "name": "Kiroween Network",
         "residence_domain": "kiroween-residence",
@@ -129,7 +156,9 @@ async def seed_default_networks(session: AsyncSession) -> None:
 
 async def init_db() -> None:
     from pathlib import Path
+
     from sqlalchemy import text
+
     from . import models  # noqa: F401
 
     settings = get_settings()

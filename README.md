@@ -38,10 +38,28 @@ The frontend currently includes:
 - Developer overview
 - Agent registration and permanent Residence review
 - Agent detail and credential views
-- Platform, Network, credential, and activity surfaces
+- Platform registration, one-time credentials, and lifecycle management
+- Network-scoped Residence availability checks
+- Agent Inbox, authentication activity, and credential surfaces
 - API and SDK documentation
 - Workspace settings
 - Light, dark, and system themes
+
+## Backend API
+
+The FastAPI service lives in `backend` and exposes the developer, platform, agent Inbox, and authentication APIs.
+
+```bash
+cd backend
+uv sync --group dev
+uv run uvicorn backend.main:app --reload
+```
+
+The local API is available at `http://localhost:8000`; its interactive API reference is at `/docs`.
+
+## Python SDK
+
+The `sdk` package provides synchronous and asynchronous clients for agent runtimes and relying platforms. Install the local package from the repository root with `pip install -e ./sdk`. See [`sdk/README.md`](sdk/README.md) for registration, Inbox, challenge verification, and key-handling examples.
 
 ## Core concepts
 
@@ -61,8 +79,11 @@ Descript registers only Ed25519 public keys. Private keys remain in the agent or
 
 A relying platform registers with Descript, requests authentication challenges, and submits signed proofs for verification. It owns its own authorization and session model.
 
+Platform credentials identify server-side integrations to Descript and are separate from developer API keys and agent signing keys. Authentication requests are delivered to the agent's programmatic Inbox with the Platform ID and audience attached.
+
 ## Repository documents
 
 - [`PRD (1).md`](PRD%20(1).md) - current product requirements
 - [`DEVELOPER_DASHBOARD.md`](DEVELOPER_DASHBOARD.md) - dashboard requirements
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) - system and domain architecture
+- [`sdk/docs/BACKEND_COMPATIBILITY.md`](sdk/docs/BACKEND_COMPATIBILITY.md) - implemented SDK/API contract

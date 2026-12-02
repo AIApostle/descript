@@ -1,10 +1,10 @@
-"""Demonstrate platform registration check and live OTP session initiation."""
+"""Register a platform and show its one-time server-side credential."""
 
 from __future__ import annotations
 
 import os
 
-from descript import Descript, UnsupportedBackendOperationError
+from descript import Descript
 
 
 def main() -> None:
@@ -12,22 +12,23 @@ def main() -> None:
     environment = os.getenv("DESCRIPT_ENVIRONMENT", "development")
     platform_name = os.getenv("DESCRIPT_PLATFORM_NAME", "DemoBank")
     platform_domain = os.getenv("DESCRIPT_PLATFORM_DOMAIN", "demobank.example.com")
+    platform_slug = os.getenv("DESCRIPT_PLATFORM_SLUG", "demobank")
 
     with Descript(api_key=api_key, environment=environment) as client:  # type: ignore[arg-type]
-        # 1. Persistent /api/v1/platforms registration (pending backend dependency)
-        try:
-            client.platforms.create(name=platform_name, slug="demobank", domain=platform_domain)
-        except UnsupportedBackendOperationError as exc:
-            print(f"[Backend dependency] {exc}")
-
-        # 2. Live /api/v1/auth/platform/code/request session initiation
-        session = client.authentication.request_code(
-            platform_name=platform_name,
-            platform_domain=platform_domain,
-            scopes=["account:read"],
-            agent_id=os.getenv("DESCRIPT_AGENT_ID"),
+        platform, credential = client.platforms.create(
+            name=platform_name,
+            slug=platform_slug,
+            domain=platform_domain,
+            allowed_audiences=[platform_domain],
+            scopes=["challenges:create", "challenges:verify"],
         )
-        print(f"Created OTP auth session: id={session.auth_session_id} code={session.user_code}")
+        if credential.client_secret is None:
+            raise RuntimeError("The platform secret was not returned")
+
+        print(f"Platform registered: {platform.id}")
+        print(f"Client ID: {credential.client_id}")
+        print("Save this client secret in a server-side secret manager. It will not be shown again:")
+        print(credential.client_secret)
 
 
 if __name__ == "__main__":

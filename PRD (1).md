@@ -463,6 +463,8 @@ Use a versioned, canonical serialization format. Include at minimum:
 
 The signed payload must be unambiguous and resistant to field substitution. Use a maintained canonicalization/serialization approach; do not invent cryptographic primitives.
 
+The current SDK and backend use the versioned `descript-auth-v2.1` newline-delimited format. Its signed fields, in order, are challenge ID, request ID, Agent ID, Platform ID, audience, purpose, context hash, issue time, nonce and expiry. Empty context is represented by an empty context-hash field. Keep verification support for already-issued `descript-auth-v2` challenges when evolving the protocol.
+
 ### 9.4 Verification result
 
 The result should state:

@@ -28,28 +28,22 @@ Descript provides persistent, verifiable identities and challenge-response authe
 
 | Resource | Responsibility |
 |---|---|
-| `client.agents` | Register, list, retrieve, update metadata (never residence/network), suspend, reactivate, revoke, inspect Bytecripts & audit events |
+| `client.agents` | Check Residence availability; register, list, retrieve and update agents; manage lifecycle and audit events |
 | `client.credentials` | Manage agent Ed25519 public-key credentials (add, rotate, deactivate, revoke) and developer API keys |
-| `client.networks` | List and inspect Byte Networks and residence domains |
-| `client.inbox` | Retrieve pending platform auth requests and signed agent-to-agent inbox messages |
-| `client.authentication` | Initiate authentication challenges, validate & sign challenges locally, submit proofs for verification |
-| `client.platforms` | Platform registration & credential lifecycle interface (see [Backend Compatibility Matrix](docs/BACKEND_COMPATIBILITY.md)) |
+| `client.networks` | List and inspect Networks and their Residence domains |
+| `client.inbox` | Retrieve signed agent Inbox requests and agent-to-agent messages |
+| `client.authentication` | Create platform-bound requests, sign challenges locally, verify proofs, and retain legacy challenge helpers |
+| `client.platforms` | Register platforms and manage platform credentials |
 | `client.netprints` | Record and query agent platform activity traces |
 
 ---
 
 ## 3. Installation
 
-Using `uv`:
+Install from a local checkout:
 
 ```bash
-uv add descript-sdk
-```
-
-Using `pip`:
-
-```bash
-pip install descript-sdk
+pip install -e ./sdk
 ```
 
 ---
@@ -75,6 +69,7 @@ with Descript(
     agent = client.agents.create(
         name="Treasury Settlement Agent",
         byte_network=target_network,
+        residence="treasury-settlement",
         public_key=keypair.public_key,
         capabilities=["settlement:execute", "audit:log"],
     )
@@ -95,12 +90,19 @@ agent_id = os.environ["DESCRIPT_AGENT_ID"]
 keypair = KeyPair.from_env("DESCRIPT_AGENT_PRIVATE_KEY")
 
 with Descript(api_key=os.environ["DESCRIPT_API_KEY"]) as client:
-    # Retrieve pending authentication requests or messages from the agent's inbox
-    pending_requests = client.inbox.list(agent_id=agent_id, status="pending")
+    # Retrieve platform-bound authentication requests for this agent
+    pending_requests = client.inbox.list_auth_requests(agent_id, keypair)
     messages = client.inbox.list_messages(agent_id=agent_id, status="unread")
 
-    # When handed a challenge from a relying platform, verify its audience before signing
-    # proof = client.authentication.sign_challenge(challenge, keypair, expected_audience="demobank")
+    for inbox_item in pending_requests:
+        challenge = inbox_item.to_challenge()
+        proof = client.authentication.sign_challenge(
+            challenge,
+            keypair,
+            agent_id=agent_id,
+            expected_audience=inbox_item.audience,
+            require_audience=True,
+        )
 ```
 
 To sign outbound HTTP requests automatically when a platform responds with `401 WWW-Authenticate: Descript ...`, use `DescriptAgentAuth`:
@@ -122,46 +124,50 @@ Platforms use Descript to verify incoming agents, without delegating local sessi
 
 ```python
 import os
-from descript import Descript
+from descript import AuthenticationProof, Descript
 
 with Descript(
-    api_key=os.environ["DESCRIPT_API_KEY"],
-    platform_id=os.getenv("DESCRIPT_PLATFORM_ID"),
+    platform_id=os.environ["DESCRIPT_PLATFORM_ID"],
+    platform_client_id=os.environ["DESCRIPT_PLATFORM_CLIENT_ID"],
+    platform_client_secret=os.environ["DESCRIPT_PLATFORM_CLIENT_SECRET"],
 ) as platform_client:
-    # 1. Initiate a challenge bound to the target agent & audience
+    # Create a challenge bound to this registered platform and audience.
     challenge = platform_client.authentication.create_request(
-        agent_id=os.environ["DESCRIPT_AGENT_ID"],
+        agent_address="treasury-settlement@atlas.descript.id",
         audience="demobank.example.com",
+        purpose="settlement",
     )
 
-    # 2. Send `challenge` to the agent; receive serialized `proof` back...
-    # 3. Submit proof to Descript for single-use cryptographic verification:
-    # result = platform_client.authentication.verify(
-    #     proof=proof,
-    #     expected_audience="demobank.example.com",
-    # )
-    # if result.authenticated:
-    #     # Map result.agent_id to your local platform account & apply authorization policies
+    # Deserialize the signed proof returned by your authenticated agent callback.
+    proof = AuthenticationProof.model_validate(serialized_agent_proof)
+    result = platform_client.authentication.verify(
+        proof=proof,
+        expected_agent_id=challenge.agentId,
+        expected_audience="demobank.example.com",
+    )
+    if result.verified:
+        # Map the verified agent to a local account and apply platform authorization.
+        ...
 ```
 
-> **Note on `/api/v1/platforms`:** Persistent server-side platform CRUD and `client_id` / `client_secret` management endpoints are documented as pending backend additions in [docs/BACKEND_COMPATIBILITY.md](docs/BACKEND_COMPATIBILITY.md). Currently supported platform OTP session endpoints (`/api/v1/auth/platform/*`) are fully available on `client.authentication` (`request_code`, `exchange_code`, `verify_token`).
+Register a platform with `client.platforms.create(...)` using a developer API key. The returned client secret is shown once; store it server-side. The platform credential is used only for platform-authenticated requests and is distinct from developer API keys and agent signing keys.
 
 ---
 
 ## 7. Challenge-Response Authentication Walkthrough
 
-1. **Platform creates challenge:** `challenge = platform_client.authentication.create_request(agent_id=..., audience="demobank")` calls `POST /api/v1/challenges`.
-2. **Agent validates & signs challenge:** `proof = client.authentication.sign_challenge(challenge, keypair, expected_audience="demobank")` checks expiration, target agent, and audience **before** signing, returning an `AuthenticationProof`.
-3. **Agent sends `proof` to Platform:** Only the signed proof (`signature`, `challengeId`, `agentId`, metadata) crosses the wire — never the private key.
-4. **Platform submits proof to Descript:** `result = platform_client.authentication.verify(proof, expected_audience="demobank")` calls `POST /api/v1/challenges/verify`.
-5. **Descript consumes challenge atomically:** Single-use challenge consumption prevents replay attacks and confirms agent status (`active`) + credential status (`active`).
+1. **Platform creates challenge:** `authentication.create_request(...)` calls `POST /api/v1/authentication/requests` with the platform credential.
+2. **Descript delivers the request:** The challenge is bound to the platform, audience, agent, request, purpose, context, and expiry, then written to the agent's Inbox.
+3. **Agent validates and signs:** The agent retrieves its Inbox item with its signing key, validates the challenge bindings, then signs the canonical payload locally.
+4. **Platform submits proof:** `authentication.verify(...)` calls `POST /api/v1/authentication/verify` using the platform credential.
+5. **Descript consumes challenge atomically:** Single-use challenge consumption prevents replay attacks and checks the agent and credential status.
 6. **Platform enforces local authorization:** Platform maps `result.agent_id` to its own local account/session and checks permissions.
 
 ### Canonical Challenge Payloads
 
 - **`v1-nonce` (Current Backend `/api/v1/challenges/verify`):** Signs the backend-issued cryptographically random `challenge.nonce` so live backend verification passes today.
 - **`descript-auth-v1` (HTTP Middleware `DescriptSecurity` / `DescriptAgentAuth`):** Signs `descript-auth-v1:{domain}:{METHOD}:{path}:{challenge}:{timestamp}` verified via `POST /api/v1/verify`.
-- **`descript-auth-v2` (Canonical Payload Builder):** Domain-separated line format implemented in `build_canonical_challenge_payload()` binding `protocolVersion`, `challenge_id`, `request_id`, `agent_id`, `platform_id`, `audience`, `nonce`, and `expires_at` (ready for v2 backend `/api/v1/authentication/verify`).
+- **`descript-auth-v2.1` (registered-platform flow):** Domain-separated line format binds `challenge_id`, `request_id`, `agent_id`, `platform_id`, `audience`, `purpose`, `context_hash`, `issued_at`, `nonce`, and `expires_at`. The backend retains verification support for existing `descript-auth-v2` challenges.
 
 ---
 
@@ -194,9 +200,10 @@ kms_signer = CallbackSigner(
 
 ## 9. Networks and Permanent Residences
 
-- **Networks (`client.networks.list()`):** Namespace boundaries (e.g., `fintech-settlement`, `health-biomedical`, `developer-devtools`).
+- **Networks (`client.networks.list()`):** Namespace boundaries such as Atlas, Commons, and Sandbox. Existing Network slugs remain stable.
 - **Permanent Residences:** A Residence uniquely identifies an agent inside a Network (e.g., `getwell@health.descript.id`).
-- **Normalization & Invariants:** `normalize_residence()` applies NFKC normalization, whitespace trimming, case folding, DNS-label validation, and reserved-word blocking.
+- **Registration & availability:** `client.agents.check_residence(network, residence)` checks a normalized name; `client.agents.create(..., residence=...)` atomically reserves it. Availability is advisory because another registration may win the race.
+- **Normalization & invariants:** The SDK normalizes Residence input and the backend enforces uniqueness and permanent reservation within each Network.
 - **Immutability Enforcement:** `client.agents.update()` permits updating mutable display names, descriptions, capabilities, and metadata, while explicitly rejecting attempts to mutate `byte_network` or `residence`.
 
 ---
@@ -213,7 +220,6 @@ from descript import (
     ExpiredChallengeError,
     InvalidChallengeError,
     RateLimitError,
-    UnsupportedBackendOperationError,
 )
 
 try:
@@ -224,8 +230,6 @@ except InvalidChallengeError as err:
     print(f"Audience or challenge mismatch: {err.code}")
 except RateLimitError as err:
     print(f"Rate limited; retry after {err.retry_after}s")
-except UnsupportedBackendOperationError as err:
-    print(f"Pending backend feature: {err.proposed_endpoint}")
 ```
 
 ---
@@ -279,7 +283,7 @@ uv build
 ## 14. Documentation Links
 
 - [SDK Architecture Document](docs/ARCHITECTURE.md)
-- [Backend Compatibility Matrix & Proposed Contracts](docs/BACKEND_COMPATIBILITY.md)
+- [Backend Compatibility Matrix](docs/BACKEND_COMPATIBILITY.md)
 - [Changelog](CHANGELOG.md)
 - [Examples Directory](examples/)
 - [Descript Web Portal](https://trydescript.vercel.app)

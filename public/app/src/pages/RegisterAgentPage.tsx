@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -20,7 +20,8 @@ import { TextField } from '../components/ui/TextField';
 import { useAgents } from '../context/AgentContext';
 import { useNotification } from '../context/NotificationContext';
 import { useKeyGeneration } from '../hooks/useKeyGeneration';
-import type { Agent } from '../types/agent';
+import { networkService } from '../services/agentService';
+import type { Agent, ResidenceAvailability } from '../types/agent';
 import { downloadTextFile } from '../utils/download';
 import { formatFingerprint } from '../utils/formatting';
 import { validateAgentName, validateDescription } from '../utils/validators';
@@ -28,8 +29,16 @@ import { validateAgentName, validateDescription } from '../utils/validators';
 type WizardStep = 'details' | 'choice' | 'generate' | 'import' | 'confirmed';
 
 export default function RegisterAgentPage() {
-  const { networks, registrationData, setRegistrationData, createAgent, resetRegistration } =
-    useAgents();
+  const {
+    networks,
+    isNetworksLoading,
+    networkError,
+    loadNetworks,
+    registrationData,
+    setRegistrationData,
+    createAgent,
+    resetRegistration,
+  } = useAgents();
   const { showToast } = useNotification();
   const { keypair, isGenerating, generate, validateImport, clear } = useKeyGeneration();
   const navigate = useNavigate();
@@ -56,8 +65,57 @@ export default function RegisterAgentPage() {
   const [submitting, setSubmitting] = useState(false);
   const [createdAgent, setCreatedAgent] = useState<Agent | null>(null);
   const [permanentConfirmed, setPermanentConfirmed] = useState(false);
+  const [residenceAvailability, setResidenceAvailability] = useState<{
+    key: string;
+    status: ResidenceAvailability['status'] | 'error';
+    result?: ResidenceAvailability;
+    error?: string;
+  } | null>(null);
 
   const selectedNetwork = networks.find((n) => n.slug === registrationData.byteNetwork);
+  const residenceKey = `${registrationData.byteNetwork}:${registrationData.residence.trim()}`;
+  const currentResidenceAvailability =
+    residenceAvailability?.key === residenceKey ? residenceAvailability : null;
+  const isResidenceCheckPending = Boolean(
+    registrationData.residence.trim() &&
+    registrationData.byteNetwork &&
+    !isNetworksLoading &&
+    !networkError &&
+    !currentResidenceAvailability
+  );
+
+  useEffect(() => {
+    const residence = registrationData.residence.trim();
+    const networkSlug = registrationData.byteNetwork;
+    const key = `${networkSlug}:${residence}`;
+    if (!residence || !networkSlug || isNetworksLoading || networkError) return;
+
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const result = await networkService.checkResidence(networkSlug, residence);
+        if (active) setResidenceAvailability({ key, status: result.status, result });
+      } catch (err) {
+        if (active) {
+          setResidenceAvailability({
+            key,
+            status: 'error',
+            error: err instanceof Error ? err.message : 'Unable to check Residence availability.',
+          });
+        }
+      }
+    }, 350);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [
+    isNetworksLoading,
+    networkError,
+    registrationData.byteNetwork,
+    registrationData.residence,
+  ]);
 
   const handleDetailsNext = (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,7 +123,15 @@ export default function RegisterAgentPage() {
     const dErr = validateDescription(registrationData.description || '');
     setNameError(nErr);
     setDescError(dErr);
-    if (nErr || dErr || !registrationData.byteNetwork || !permanentConfirmed) return;
+    if (
+      nErr ||
+      dErr ||
+      !registrationData.byteNetwork ||
+      Boolean(networkError) ||
+      !registrationData.residence.trim() ||
+      currentResidenceAvailability?.status !== 'available' ||
+      !permanentConfirmed
+    ) return;
 
     const capabilities = capabilitiesInput
       .split(',')
@@ -107,6 +173,7 @@ export default function RegisterAgentPage() {
         name: registrationData.agentName.trim(),
         description: registrationData.description?.trim() || undefined,
         byteNetwork: registrationData.byteNetwork,
+        residence: registrationData.residence.trim(),
         publicKey,
         algorithm: 'ed25519',
         agentType: registrationData.agentType,
@@ -207,6 +274,14 @@ export default function RegisterAgentPage() {
               </div>
 
               <div>
+                {networkError && (
+                  <div role="alert" className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+                    <span>Unable to load Networks. {networkError}</span>
+                    <button type="button" className="font-semibold underline" onClick={() => void loadNetworks()}>
+                      Retry
+                    </button>
+                  </div>
+                )}
                 <label
                   htmlFor="byte-network"
                   className="block text-sm font-medium text-base-700 dark:text-base-200 mb-1.5"
@@ -216,28 +291,75 @@ export default function RegisterAgentPage() {
                 <select
                   id="byte-network"
                   value={registrationData.byteNetwork}
-                  onChange={(e) => setRegistrationData({ byteNetwork: e.target.value })}
+                  onChange={(e) => {
+                    setRegistrationData({ byteNetwork: e.target.value });
+                    setResidenceAvailability(null);
+                    setPermanentConfirmed(false);
+                  }}
+                  disabled={isNetworksLoading || networks.length === 0}
                   className="w-full px-3.5 py-2.5 rounded-lg border border-base-300 dark:border-base-700 bg-white dark:bg-base-950 text-sm text-base-900 dark:text-base-100 outline-none focus:border-descript-500"
                 >
+                  <option value="" disabled>Select a Network</option>
                   {networks.map((net) => (
                     <option key={net.slug} value={net.slug}>
                       {net.name} ({net.slug}) - {net.residenceDomain}
                     </option>
                   ))}
                 </select>
+                {isNetworksLoading && <p className="mt-1.5 text-xs text-base-500">Loading Networks…</p>}
                 {selectedNetwork && (
                   <div className="mt-2.5 p-3.5 rounded-xl bg-descript-50 dark:bg-descript-950/40 border border-descript-200 dark:border-descript-900 flex items-start gap-2.5 text-xs text-descript-900 dark:text-descript-200">
                     <Info className="h-4 w-4 text-descript-600 dark:text-descript-400 shrink-0 mt-0.5" />
                     <div>
-                      <div className="font-semibold">
-                        Residence: {selectedNetwork.residenceDomain}
-                      </div>
-                      <div className="mt-0.5 text-descript-800 dark:text-descript-300">
-                        {selectedNetwork.policySummary}
-                      </div>
+                      <div className="font-semibold">{selectedNetwork.residenceDomain}</div>
+                      <div className="mt-0.5 text-descript-800 dark:text-descript-300">{selectedNetwork.policySummary}</div>
                     </div>
                   </div>
                 )}
+              </div>
+
+              <div>
+                <TextField
+                  label="Residence"
+                  required
+                  value={registrationData.residence}
+                  onChange={(event) => {
+                    setRegistrationData({ residence: event.target.value });
+                    setResidenceAvailability(null);
+                    setPermanentConfirmed(false);
+                  }}
+                  hint="3-63 letters, numbers, or single hyphens. This name is reserved permanently in the selected Network."
+                  placeholder="northstar-agent"
+                  disabled={!selectedNetwork || isNetworksLoading || Boolean(networkError)}
+                />
+                <div className="mt-2 min-h-5 text-xs" aria-live="polite">
+                  {!registrationData.residence.trim() && (
+                    <span className="text-base-500">Enter a Residence to check availability.</span>
+                  )}
+                  {isResidenceCheckPending && (
+                    <span className="text-base-500">Checking availability…</span>
+                  )}
+                  {currentResidenceAvailability?.status === 'available' && currentResidenceAvailability.result && (
+                    <span className="font-medium text-identity-700 dark:text-identity-300">
+                      Available: {currentResidenceAvailability.result.address}
+                    </span>
+                  )}
+                  {currentResidenceAvailability?.status === 'taken' && (
+                    <span className="font-medium text-red-700 dark:text-red-300">
+                      {currentResidenceAvailability.result?.reason || 'This Residence is already reserved.'}
+                    </span>
+                  )}
+                  {currentResidenceAvailability?.status === 'invalid' && (
+                    <span className="font-medium text-red-700 dark:text-red-300">
+                      {currentResidenceAvailability.result?.reason || 'This Residence is not valid.'}
+                    </span>
+                  )}
+                  {currentResidenceAvailability?.status === 'error' && (
+                    <span role="alert" className="font-medium text-red-700 dark:text-red-300">
+                      Availability could not be confirmed. {currentResidenceAvailability.error}
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="max-w-sm">
@@ -264,16 +386,17 @@ export default function RegisterAgentPage() {
                 <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900/70 dark:bg-amber-950/30">
                   <div className="text-sm font-semibold text-amber-950 dark:text-amber-100">Residence is permanent</div>
                   <p className="mt-1 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
-                    The current API assigns this Network's configured Residence, <strong>{selectedNetwork.residenceDomain}</strong>. It does not yet support choosing a custom Residence. The product direction defines Residence as permanent and non-transferable.
+                    Once registered, this Residence cannot be renamed, transferred, released, or assigned to another agent.
                   </p>
                   <label className="mt-3 flex items-start gap-2.5 text-xs font-medium leading-relaxed text-amber-950 dark:text-amber-100">
                     <input
                       type="checkbox"
                       checked={permanentConfirmed}
                       onChange={(event) => setPermanentConfirmed(event.target.checked)}
+                      disabled={currentResidenceAvailability?.status !== 'available'}
                       className="mt-0.5 h-4 w-4 rounded border-amber-400 text-descript-600"
                     />
-                    I understand the Network-configured Residence is permanent and cannot be changed or reassigned.
+                    I understand that {currentResidenceAvailability?.result?.address || 'this Residence'} is a permanent identity address.
                   </label>
                 </div>
               )}
@@ -295,7 +418,15 @@ export default function RegisterAgentPage() {
                 </Link>
                 <Button
                   type="submit"
-                  disabled={!registrationData.agentName.trim() || Boolean(nameError)}
+                  disabled={
+                    !registrationData.agentName.trim() ||
+                    Boolean(nameError) ||
+                    Boolean(descError) ||
+                    isNetworksLoading ||
+                    Boolean(networkError) ||
+                    currentResidenceAvailability?.status !== 'available' ||
+                    !permanentConfirmed
+                  }
                   icon={<ArrowRight className="h-4 w-4" />}
                 >
                   Continue to Keypair Setup

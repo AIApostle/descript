@@ -1,19 +1,12 @@
 from __future__ import annotations
 
-from .exceptions import UnsupportedBackendOperationError
 from .models.credentials import PlatformCredential
 from .models.platform import Platform
 from .transport.http import AsyncTransport, SyncTransport
 
 
 class SyncPlatformsResource:
-    """Platform registration and platform credential lifecycle client.
-
-    [BACKEND DEPENDENCY]: The current Descript backend exposes ``/api/v1/auth/platform/*``
-    session flows (available on ``client.authentication`` / ``client.platform_auth``) but does
-    not yet implement persistent ``/api/v1/platforms`` resource CRUD or server-side platform
-    ``client_id`` / ``client_secret`` issuance.
-    """
+    """Register relying platforms and manage their server-side credentials."""
 
     def __init__(self, transport: SyncTransport) -> None:
         self._t = transport
@@ -25,35 +18,93 @@ class SyncPlatformsResource:
         slug: str,
         domain: str | None = None,
         allowed_audiences: list[str] | None = None,
+        scopes: list[str] | None = None,
         description: str | None = None,
     ) -> tuple[Platform, PlatformCredential]:
-        del name, slug, domain, allowed_audiences, description
-        raise UnsupportedBackendOperationError("platforms.create", "POST /api/v1/platforms")
+        data = self._t.request(
+            "POST",
+            "/platforms",
+            json={
+                "name": name,
+                "slug": slug,
+                "domain": domain,
+                "allowedAudiences": allowed_audiences or [],
+                "scopes": scopes or ["challenges:create", "challenges:verify"],
+                "description": description,
+            },
+        )
+        return Platform.model_validate(data["platform"]), PlatformCredential.model_validate(
+            data["credential"]
+        )
 
     def list(self) -> list[Platform]:
-        raise UnsupportedBackendOperationError("platforms.list", "GET /api/v1/platforms")
+        rows = self._t.request("GET", "/platforms")
+        return [Platform.model_validate(row) for row in rows]
 
     def get(self, platform_id: str) -> Platform:
-        raise UnsupportedBackendOperationError("platforms.get", f"GET /api/v1/platforms/{platform_id}")
+        return Platform.model_validate(self._t.request("GET", f"/platforms/{platform_id}"))
 
-    def rotate_secret(self, platform_id: str) -> PlatformCredential:
-        raise UnsupportedBackendOperationError(
-            "platforms.rotate_secret",
-            f"POST /api/v1/platforms/{platform_id}/credentials/rotate",
+    def update(
+        self,
+        platform_id: str,
+        *,
+        name: str | None = None,
+        domain: str | None = None,
+        description: str | None = None,
+        allowed_audiences: list[str] | None = None,
+        status: str | None = None,
+    ) -> Platform:
+        payload = {
+            key: value
+            for key, value in {
+                "name": name,
+                "domain": domain,
+                "description": description,
+                "allowedAudiences": allowed_audiences,
+                "status": status,
+            }.items()
+            if value is not None
+        }
+        return Platform.model_validate(
+            self._t.request("PATCH", f"/platforms/{platform_id}", json=payload)
         )
+
+    def rotate_secret(
+        self,
+        platform_id: str,
+        *,
+        deactivate_existing: bool = True,
+        scopes: list[str] | None = None,
+    ) -> PlatformCredential:
+        data = self._t.request(
+            "POST",
+            f"/platforms/{platform_id}/credentials/rotate",
+            json={
+                "deactivateExisting": deactivate_existing,
+                **({"scopes": scopes} if scopes is not None else {}),
+            },
+        )
+        return PlatformCredential.model_validate(data)
 
     def revoke_credential(self, platform_id: str, credential_id: str) -> PlatformCredential:
-        raise UnsupportedBackendOperationError(
-            "platforms.revoke_credential",
-            f"POST /api/v1/platforms/{platform_id}/credentials/{credential_id}/revoke",
+        data = self._t.request(
+            "POST",
+            f"/platforms/{platform_id}/credentials/{credential_id}/revoke",
+            json={},
         )
+        return PlatformCredential.model_validate(data)
+
+    def revoke(self, platform_id: str, *, reason: str | None = None) -> Platform:
+        data = self._t.request(
+            "POST",
+            f"/platforms/{platform_id}/revoke",
+            json={"reason": reason} if reason else {},
+        )
+        return Platform.model_validate(data)
 
 
 class AsyncPlatformsResource:
-    """Asynchronous platform registration and platform credential lifecycle client.
-
-    See ``SyncPlatformsResource`` and ``docs/BACKEND_COMPATIBILITY.md`` for backend status.
-    """
+    """Asynchronous platform registry and credential lifecycle client."""
 
     def __init__(self, transport: AsyncTransport) -> None:
         self._t = transport
@@ -65,25 +116,85 @@ class AsyncPlatformsResource:
         slug: str,
         domain: str | None = None,
         allowed_audiences: list[str] | None = None,
+        scopes: list[str] | None = None,
         description: str | None = None,
     ) -> tuple[Platform, PlatformCredential]:
-        del name, slug, domain, allowed_audiences, description
-        raise UnsupportedBackendOperationError("platforms.create", "POST /api/v1/platforms")
+        data = await self._t.request(
+            "POST",
+            "/platforms",
+            json={
+                "name": name,
+                "slug": slug,
+                "domain": domain,
+                "allowedAudiences": allowed_audiences or [],
+                "scopes": scopes or ["challenges:create", "challenges:verify"],
+                "description": description,
+            },
+        )
+        return Platform.model_validate(data["platform"]), PlatformCredential.model_validate(
+            data["credential"]
+        )
 
     async def list(self) -> list[Platform]:
-        raise UnsupportedBackendOperationError("platforms.list", "GET /api/v1/platforms")
+        rows = await self._t.request("GET", "/platforms")
+        return [Platform.model_validate(row) for row in rows]
 
     async def get(self, platform_id: str) -> Platform:
-        raise UnsupportedBackendOperationError("platforms.get", f"GET /api/v1/platforms/{platform_id}")
+        return Platform.model_validate(await self._t.request("GET", f"/platforms/{platform_id}"))
 
-    async def rotate_secret(self, platform_id: str) -> PlatformCredential:
-        raise UnsupportedBackendOperationError(
-            "platforms.rotate_secret",
-            f"POST /api/v1/platforms/{platform_id}/credentials/rotate",
+    async def update(
+        self,
+        platform_id: str,
+        *,
+        name: str | None = None,
+        domain: str | None = None,
+        description: str | None = None,
+        allowed_audiences: list[str] | None = None,
+        status: str | None = None,
+    ) -> Platform:
+        payload = {
+            key: value
+            for key, value in {
+                "name": name,
+                "domain": domain,
+                "description": description,
+                "allowedAudiences": allowed_audiences,
+                "status": status,
+            }.items()
+            if value is not None
+        }
+        data = await self._t.request("PATCH", f"/platforms/{platform_id}", json=payload)
+        return Platform.model_validate(data)
+
+    async def rotate_secret(
+        self,
+        platform_id: str,
+        *,
+        deactivate_existing: bool = True,
+        scopes: list[str] | None = None,
+    ) -> PlatformCredential:
+        data = await self._t.request(
+            "POST",
+            f"/platforms/{platform_id}/credentials/rotate",
+            json={
+                "deactivateExisting": deactivate_existing,
+                **({"scopes": scopes} if scopes is not None else {}),
+            },
         )
+        return PlatformCredential.model_validate(data)
 
     async def revoke_credential(self, platform_id: str, credential_id: str) -> PlatformCredential:
-        raise UnsupportedBackendOperationError(
-            "platforms.revoke_credential",
-            f"POST /api/v1/platforms/{platform_id}/credentials/{credential_id}/revoke",
+        data = await self._t.request(
+            "POST",
+            f"/platforms/{platform_id}/credentials/{credential_id}/revoke",
+            json={},
         )
+        return PlatformCredential.model_validate(data)
+
+    async def revoke(self, platform_id: str, *, reason: str | None = None) -> Platform:
+        data = await self._t.request(
+            "POST",
+            f"/platforms/{platform_id}/revoke",
+            json={"reason": reason} if reason else {},
+        )
+        return Platform.model_validate(data)

@@ -57,9 +57,9 @@ export default function WorkflowSection() {
     <section id="workflow" className="landing-section workflow-section">
       <div className="landing-container">
         <div className="section-intro" data-reveal>
-          <span className="section-kicker">Protocol preview</span>
+          <span className="section-kicker">Authentication flow</span>
           <h2>From claimed identity to verified proof.</h2>
-          <p>This shows the intended agent authentication flow. Current challenge verification and inbox delivery are not yet integrated in the backend.</p>
+          <p>Platforms create bound requests, agents sign through their Inbox, and Descript verifies each proof once.</p>
         </div>
         <div className="workflow-layout" data-reveal>
           <div className="workflow-steps" role="tablist" aria-label="Authentication flow">

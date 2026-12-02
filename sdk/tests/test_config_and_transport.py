@@ -130,13 +130,13 @@ def test_transport_request_id_and_idempotent_retries():
 
         # Un-keyed POST MUST NOT retry automatically
         with pytest.raises(APIError) as exc_info:
-            client.authentication.create_request(agent_id="agent_1", audience="demobank")
+            client.authentication.create_challenge(agent_id="agent_1", audience="demobank")
         assert exc_info.value.status_code == 502
         assert attempts["post_unkeyed"] == 1
 
         # Keyed POST with Idempotency-Key retries safely
-        ch = client.authentication.create_request(
-            agent_id="agent_1",
+        ch = client.authentication.create_challenge(
+            "agent_1",
             audience="demobank",
             idempotency_key="idem-req-1",
         )

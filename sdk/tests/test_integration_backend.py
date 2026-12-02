@@ -67,6 +67,7 @@ async def test_async_sdk_against_fastapi_backend(tmp_path: Path, monkeypatch: py
             name="SDK Bot",
             description="Created from reworked Python SDK",
             byte_network=target_network,
+            residence="sdk-bot",
             capabilities=["sign", "verify"],
         )
         assert agent.id.startswith("agent_")
@@ -75,7 +76,12 @@ async def test_async_sdk_against_fastapi_backend(tmp_path: Path, monkeypatch: py
         assert json.loads(agent.bytecript.model_dump_json())["agentId"] == agent.id
 
         with pytest.raises(ConflictError):
-            await client.agents.create(name="SDK Bot", public_key=kp1.public_key, byte_network=target_network)
+            await client.agents.create(
+                name="SDK Bot",
+                public_key=kp1.public_key,
+                byte_network=target_network,
+                residence="sdk-bot",
+            )
 
         auth_res = await client.authentication.authenticate_with_keypair(agent.id, kp1, audience="bytebank")
         assert auth_res.authenticated is True

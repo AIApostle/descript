@@ -49,6 +49,7 @@ class Agent(BaseModel):
     description: str | None = None
     byteNetwork: str
     residence: str
+    canonicalAddress: str | None = Field(default=None, alias="address")
     status: AgentStatus
     agentType: str | None = None
     framework: str | None = None
@@ -86,8 +87,8 @@ class Agent(BaseModel):
     @property
     def address(self) -> str:
         """Human-readable address when residence slug and domain are distinct, else residence."""
-        if "@" in self.residence:
-            return self.residence
+        if self.canonicalAddress:
+            return self.canonicalAddress
         return self.residence
 
 

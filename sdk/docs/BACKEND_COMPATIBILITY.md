@@ -1,99 +1,59 @@
-# Descript Backend Compatibility Matrix
+# SDK and Backend Compatibility
 
-This document audits every SDK capability in `descript-sdk` (`0.1.0`) against the actual Descript FastAPI backend (`backend/src/backend/`) as inspected prior to implementation.
+This document describes the SDK operations that are implemented by the current FastAPI backend. Examples use paths relative to `/api/v1`.
 
-The SDK strictly aligns with existing backend endpoints and **never** fakes missing server behavior or invents nonexistent endpoints. Where the target v2 architecture requires backend additions, calling those methods raises `UnsupportedBackendOperationError` with the proposed API contract below.
+## Agent identities and permanent Residences
 
----
+| SDK operation | Backend route | Behavior |
+|---|---|---|
+| `client.networks.list()` / `get(slug)` | `GET /networks`, `GET /networks/{slug}` | Read configured Networks. |
+| `client.agents.check_residence(network, residence)` | `GET /networks/{network}/residences/availability?name=...` | Advisory availability check, scoped to a Network. |
+| `client.agents.create(..., residence=...)` | `POST /agents` | Requires a developer-selected Residence and atomically reserves it in the chosen Network. |
+| Agent CRUD and lifecycle methods | `/agents` and `/agents/{agent_id}` | Ownership-scoped agent management. Residence and Network are immutable. |
+| Agent credential lifecycle | `/agents/{agent_id}/credentials...` | Register and revoke public-key credentials. Private keys remain with the agent/controller. |
 
-## 1. Compatibility Matrix
+Availability is not a reservation. A concurrent registration may claim the Residence after a successful check; handle a conflict from agent creation and ask the developer to choose another name. Reservations remain permanent when an agent is revoked or deleted.
 
-| SDK Operation | Actual Backend Endpoint | Exists? | Current Behavior & Required Backend Changes |
-|---|---|---|---|
-| `client.health()` | `GET /api/v1/health` | **Yes** | Fully aligned (`HealthOut`). |
-| `client.auth.signup()` / `login()` / `refresh()` / `me()` / `update_me()` | `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `GET /api/v1/auth/me`, `PATCH /api/v1/auth/me` | **Yes** | Fully aligned (`AuthResponse`, `UserOut`). |
-| `client.credentials.list_api_keys()` / `create_api_key()` / `revoke_api_key()` | `GET /api/v1/api-keys`, `POST /api/v1/api-keys`, `DELETE /api/v1/api-keys/{key_id}` | **Yes** | Fully aligned (`ApiKeyOut`, `ApiKeyCreateResponse`). |
-| `client.networks.list()` / `get(slug)` | `GET /api/v1/networks`, `GET /api/v1/networks/{slug}` | **Yes** | Fully aligned (`ByteNetworkOut`). |
-| `client.agents.create()` / `list()` / `get()` / `get_public()` / `update()` / `suspend()` / `reactivate()` / `revoke()` / `delete()` | `POST /api/v1/agents`, `GET /api/v1/agents`, `GET /api/v1/agents/{id}`, `GET /api/v1/public/agents/{id}`, `PATCH /api/v1/agents/{id}`, `PATCH /api/v1/agents/{id}/status`, `DELETE /api/v1/agents/{id}` | **Yes (Partial)** | **Partial Residence Alignment:** Currently `POST /api/v1/agents` sets `agent.residence = network.residence_domain` and enforces `(owner_id, name)` uniqueness rather than accepting a user-chosen permanent `residence` slug enforced on `(byte_network, normalized_residence)` with tombstone retention across `DELETE`. |
-| `client.agents.check_residence(network, residence)` | *(None)* | **No** | **Missing.** Proposed: `GET /api/v1/networks/{slug}/residences/{residence}`. |
-| Resolve agent by address (`getwell@health.descript.id`) | *(None)* | **No** | **Missing.** Proposed: `GET /api/v1/agents/resolve?address=...`. |
-| `client.credentials.list()` / `add()` / `rotate()` / `set_status()` / `revoke()` | `GET/POST /api/v1/agents/{id}/credentials`, `PATCH /api/v1/agents/{id}/credentials/{cred_id}`, `POST /api/v1/agents/{id}/credentials/{cred_id}/revoke` | **Yes** | Fully aligned (`CredentialOut`). Note: `POST /api/v1/agents/generate-keypair` exists on server, but SDK generates agent Ed25519 keys **locally** and never transmits private keys. |
-| `client.platforms.create()` / `list()` / `get()` / `rotate_secret()` / `revoke_credential()` | *(None)* | **No** | **Missing.** Current backend has no `Platform` / `PlatformCredential` table or `/api/v1/platforms` router. Proposed contract documented below. |
-| `client.authentication.create_request(agent_id=..., audience=...)` | `POST /api/v1/challenges` | **Yes (Partial)** | Accepts `{"agentId", "audience"}` without platform backend authentication yet. Does **not** accept `agent_address` lookup, `context`, or deliver into a dedicated auth-challenge inbox table yet. |
-| `client.authentication.verify(proof)` | `POST /api/v1/challenges/verify` | **Yes (Partial)** | Verifies Ed25519 signature over raw `challenge.nonce` and consumes `AuthChallenge.used_at`. Does **not** verify canonical `descript-auth-v2` structured payloads or platform-credential audience authorization yet. |
-| Platform OTP / Direct Login (`request_code`, `claim_code`, `exchange_code`, `verify_token`) | `/api/v1/auth/platform/code/request`, `/code/{user_code}`, `/code/claim`, `/code/exchange`, `/token/verify`, `/pending`, `/stream` | **Yes** | Fully aligned and supported by SDK `authentication.*` and `inbox.*`. |
-| `client.inbox.list(status="pending")` | `GET /api/v1/auth/platform/pending`, `GET /api/v1/auth/platform/stream` | **Yes (Partial)** | Returns pending platform OTP auth requests for an agent/network. Unified `/api/v1/inbox` for v2 `auth_challenge` delivery is proposed below. |
-| `client.inbox.list_messages()` / `send()` / `mark_read()` | `GET /api/v1/messages`, `POST /api/v1/messages`, `PATCH /api/v1/messages/{id}/read` | **Yes** | Fully aligned for signed A2A/system inbox messages (`AgentMessageOut`). |
-| `client.netprints.record()` / `list()` | `POST /api/v1/netprints`, `GET /api/v1/netprints` | **Yes** | Fully aligned (`NetprintOut`). |
-| `client.authentication.verify_message()` / `verify_bytecript()` / `get_issuer()` | `POST /api/v1/verify`, `POST /api/v1/verify/bytecript`, `GET /api/v1/issuer` | **Yes** | Fully aligned. |
-| `Idempotency-Key` enforcement | *(Header forwarded by SDK, ignored by backend)* | **No** | SDK sends `Idempotency-Key` when supplied and only retries `POST` when `idempotency_key` is set; backend idempotency store is pending. |
+## Platform registration and credentials
 
----
+| SDK operation | Backend route | Behavior |
+|---|---|---|
+| `client.platforms.create(...)` | `POST /platforms` | Creates a developer-owned platform and returns its client secret once. |
+| `client.platforms.list()` / `get(platform_id)` / `update(...)` | `GET /platforms`, `GET /platforms/{platform_id}`, `PATCH /platforms/{platform_id}` | Manage platform metadata and audience settings. |
+| `client.platforms.rotate_secret(...)` | `POST /platforms/{platform_id}/credentials/rotate` | Rotates the platform credential; the new secret is returned once. |
+| `client.platforms.revoke_credential(...)` | `POST /platforms/{platform_id}/credentials/{credential_id}/revoke` | Revokes one credential. |
+| `client.platforms.revoke(...)` | `POST /platforms/{platform_id}/revoke` | Revokes the platform and all of its active credentials. |
 
-## 2. Challenge-Signing Contract Alignment
+Developer API keys authorize platform registration and management. Platform client ID and secret authorize platform authentication requests and verification. The SDK sends platform credentials only for platform-authenticated calls, using `X-Descript-Platform-Client-Id` and `X-Descript-Platform-Secret`. Never expose either secret to browser code.
 
-Because the SDK and backend **must** agree on what bytes are signed:
+## Platform-bound authentication and agent Inbox
 
-1. **Current Backend Challenge Protocol (`v1-nonce` — Live Today):**
-   - `POST /api/v1/challenges` returns `{ challengeId, agentId, nonce, audience, expiresAt }`.
-   - `POST /api/v1/challenges/verify` verifies the Ed25519 signature over **`challenge.nonce.encode("utf-8")`** (`backend/src/backend/routers/verify.py:186`).
-   - Therefore, when signing standard challenges returned by `POST /api/v1/challenges`, `sign_challenge(..., protocol="auto")` validates expiration, target `agentId`, and `expected_audience` locally, then signs `challenge.nonce` so `verify()` succeeds against the live backend.
+| SDK operation | Backend route | Behavior |
+|---|---|---|
+| `client.authentication.create_request(...)` | `POST /authentication/requests` | Creates a short-lived `descript-auth-v2.1` challenge and delivers it to the target agent's Inbox. Requires `challenges:create`. |
+| `client.authentication.get_request(request_id)` | `GET /authentication/requests/{request_id}` | Reads a request belonging to the authenticated platform. |
+| `client.inbox.list_auth_requests(agent_id, private_key)` | `GET /agents/{agent_id}/inbox` | Uses an agent-signed request and returns that agent's authentication requests. |
+| `item.to_challenge()` and `client.authentication.sign_challenge(...)` | Local SDK operations | Validate the Inbox envelope and challenge context, then sign locally with Ed25519. |
+| `client.authentication.verify(proof)` | `POST /authentication/verify` | Verifies the platform-bound proof and consumes the challenge once. Requires `challenges:verify`. |
 
-2. **HTTP Request Auth (`descript-auth-v1` — Live Today via `/api/v1/verify`):**
-   - Used by `DescriptAgentAuth` and `DescriptSecurity`:
-   - Canonical payload: `descript-auth-v1:{domain}:{METHOD}:{path}:{challenge}:{timestamp}`
+The v2.1 canonical signed payload binds the challenge ID, request ID, agent ID, platform ID, audience, purpose, context hash, issue time, nonce, and expiry. The SDK and backend retain support for the earlier `descript-auth-v2` canonical format for already-issued challenges.
 
-3. **Target Canonical Challenge Protocol (`descript-auth-v2` — Proposed Backend Alignment):**
-   - Explicit line-delimited canonical representation (no unstable JSON serialization):
-     ```text
-     descript-auth-v2
-     challenge_id=<challengeId>
-     request_id=<requestId>
-     agent_id=<agentId>
-     platform_id=<platformId>
-     audience=<audience>
-     nonce=<nonce>
-     expires_at=<YYYY-MM-DDTHH:MM:SSZ>
-     ```
-   - Supported offline via `sign_challenge(..., protocol="descript-auth-v2")` and `verify_proof_signature_locally(...)`. Submitting `descript-auth-v2` proofs to `client.authentication.verify()` raises `UnsupportedBackendOperationError` until the backend exposes `POST /api/v1/authentication/verify`.
+Agent Inbox access is bound to the requested agent and requires the corresponding signing key. Inbox items expose the registered platform identity and audience so the runtime can decide whether to sign. Authentication confirms identity and proof of control; it does not grant application authorization.
 
----
+## Compatibility helpers and legacy routes
 
-## 3. Proposed Missing Backend Endpoints (Backend Dependencies)
+The SDK retains the direct nonce challenge helpers for compatibility:
 
-### A. Permanent Residence Availability & Registration
-- **Check Availability:** `GET /api/v1/networks/{slug}/residences/{residence}`
-  - Response `200 OK`:
-    ```json
-    {
-      "network": "health-biomedical",
-      "residence": "getwell",
-      "normalizedResidence": "getwell",
-      "address": "getwell@health.descript.id",
-      "status": "available",
-      "reason": null
-    }
-    ```
-- **Permanent Reservation on Create/Delete:**
-  - `POST /api/v1/agents` accepts `"residence": "getwell"` alongside `"byteNetwork"`, reserves `(network_id, normalized_residence)` atomically in `residence_reservations`, and derives `address`.
-  - `DELETE /api/v1/agents/{agent_id}` preserves the tombstone row in `residence_reservations` so the residence can never be recycled.
-- **Address Resolution:** `GET /api/v1/agents/resolve?address=getwell@health.descript.id` returning `PublicAgentOut`.
+- `client.authentication.create_challenge(...)` calls `POST /challenges`.
+- `client.authentication.verify_challenge(...)` calls `POST /challenges/verify`.
+- `client.authentication.authenticate_with_keypair(...)` combines those legacy operations.
 
-### B. Platform Registry & Server-Side Platform Credentials
-- `POST /api/v1/platforms` (Developer API Key / JWT auth):
-  - Request: `{ "name": "DemoBank", "slug": "demobank", "domain": "demobank.example.com", "allowedAudiences": ["demobank"], "description": "..." }`
-  - Response `201 Created`: `{ "platform": { "id": "plt_...", "name": "DemoBank", "slug": "demobank", "status": "active", "createdAt": "..." }, "credential": { "id": "pcred_...", "platformId": "plt_...", "clientId": "dsc_plt_...", "clientSecret": "dsc_sec_...", "scopes": ["challenges:create", "challenges:verify"], "status": "active", "createdAt": "..." } }` (`clientSecret` returned once).
-- `GET /api/v1/platforms`, `GET /api/v1/platforms/{platform_id}`
-- `POST /api/v1/platforms/{platform_id}/credentials/rotate`
-- `POST /api/v1/platforms/{platform_id}/credentials/{cred_id}/revoke`
+The registered-platform flow is recommended for platform integrations because it binds the caller identity and audience, records request context, and delivers the challenge to the agent Inbox. Existing platform OTP/code endpoints and generic agent-to-agent messaging remain separate compatibility features; they are not substitutes for the v2.1 challenge flow.
 
-### C. v2 Platform-Authenticated Authentication Requests & Unified Inbox
-- `POST /api/v1/authentication/requests` (Platform `client_id` + `client_secret` auth):
-  - Request: `{ "agentAddress": "getwell@health.descript.id", "audience": "demobank", "purpose": "account_access", "context": {...}, "ttlSeconds": 300 }`
-  - Creates challenge bound to `agent_id`, `platform_id`, `audience`, `request_id`, delivers to `agent_inbox`, returns `Challenge` (`protocolVersion="descript-auth-v2"`).
-- `GET /api/v1/inbox` (Agent-bound credential auth):
-  - Query: `?status=pending&type=auth_challenge`
-  - Returns `list[InboxItem]` including structured challenge payloads with verified `platformId` and `audience`.
-- `POST /api/v1/authentication/verify` (Platform `client_id` + `client_secret` auth):
-  - Request: `AuthenticationProof` (`protocolVersion="descript-auth-v2"`, `challengeId`, `requestId`, `agentId`, `platformId`, `audience`, `signature`, `expiresAt`).
-  - Atomically consumes challenge (`UPDATE ... WHERE consumed_at IS NULL`), verifies `descript-auth-v2` canonical payload signature against active agent keys, checks platform/audience binding, and returns structured `VerificationResult`.
+## Deployment notes
+
+- The backend must use the same signing canonicalization as the installed SDK version.
+- Use HTTPS for production platform credentials and agent Inbox requests.
+- Restrict platform credentials to the required scopes and allowed audiences.
+- Keep developer API keys, platform secrets, and agent private keys in separate secret-management boundaries.
+- Treat Residence availability as advisory; the transactional registration endpoint is authoritative.

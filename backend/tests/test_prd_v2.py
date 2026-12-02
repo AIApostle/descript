@@ -29,19 +29,23 @@ def _make_keypair() -> tuple[Ed25519PrivateKey, str]:
 
 
 def _sign_v2_challenge(priv: Ed25519PrivateKey, challenge: dict) -> str:
-    expires_raw = challenge["expiresAt"]
-    dt = datetime.fromisoformat(expires_raw).astimezone(UTC).replace(microsecond=0)
-    expires_z = dt.isoformat().replace("+00:00", "Z")
+    def iso_z(value: str) -> str:
+        dt = datetime.fromisoformat(value).astimezone(UTC).replace(microsecond=0)
+        return dt.isoformat().replace("+00:00", "Z")
+
     canonical = "\n".join(
         [
-            "descript-auth-v2",
+            "descript-auth-v2.1",
             f"challenge_id={challenge['challengeId']}",
             f"request_id={challenge['requestId']}",
             f"agent_id={challenge['agentId']}",
             f"platform_id={challenge['platformId']}",
             f"audience={challenge['audience']}",
+            f"purpose={challenge['purpose']}",
+            f"context_hash={challenge.get('contextHash') or ''}",
+            f"issued_at={iso_z(challenge['issuedAt'])}",
             f"nonce={challenge['nonce']}",
-            f"expires_at={expires_z}",
+            f"expires_at={iso_z(challenge['expiresAt'])}",
         ]
     )
     return base64.b64encode(priv.sign(canonical.encode("utf-8"))).decode("ascii")
@@ -264,13 +268,31 @@ async def test_platforms_inbox_v2_auth_isolation_and_concurrent_replay_protectio
     assert plt_b_resp.status_code == 201
     cred_b = plt_b_resp.json()["credential"]
 
+    limited_resp = await client.post(
+        "/api/v1/platforms",
+        headers=headers_a,
+        json={
+            "name": "Create Only",
+            "slug": "create-only",
+            "domain": "create-only.example.com",
+            "allowedAudiences": ["create-only"],
+            "scopes": ["challenges:create"],
+        },
+    )
+    assert limited_resp.status_code == 201
+    limited_credential = limited_resp.json()["credential"]
+
     plt_a_headers = {
-        "X-Descript-Platform-Id": cred_a["clientId"],
+        "X-Descript-Platform-Client-Id": cred_a["clientId"],
         "X-Descript-Platform-Secret": cred_a["clientSecret"],
     }
     plt_b_headers = {
-        "X-Descript-Platform-Id": cred_b["clientId"],
+        "X-Descript-Platform-Client-Id": cred_b["clientId"],
         "X-Descript-Platform-Secret": cred_b["clientSecret"],
+    }
+    limited_headers = {
+        "X-Descript-Platform-Client-Id": limited_credential["clientId"],
+        "X-Descript-Platform-Secret": limited_credential["clientSecret"],
     }
 
     # Disallowed audience rejected
@@ -296,6 +318,8 @@ async def test_platforms_inbox_v2_auth_isolation_and_concurrent_replay_protectio
     chg1 = req1.json()
     assert chg1["platformId"] == plt_a["id"]
     assert chg1["audience"] == "demobank"
+    assert chg1["protocolVersion"] == "descript-auth-v2.1"
+    assert chg1["contextHash"]
 
     # Retrying with same Idempotency-Key returns same request without minting a second challenge
     req_idem = await client.post(
@@ -342,6 +366,24 @@ async def test_platforms_inbox_v2_auth_isolation_and_concurrent_replay_protectio
     assert cross_verify.status_code == 200
     assert cross_verify.json()["authenticated"] is False
     assert cross_verify.json()["errorCode"] == "CHALLENGE_NOT_FOUND"
+
+    limited_request = await client.post(
+        "/api/v1/authentication/requests",
+        headers=limited_headers,
+        json={"agentId": agent_id, "audience": "create-only"},
+    )
+    assert limited_request.status_code == 201
+    scope_denied_verify = await client.post(
+        "/api/v1/authentication/verify",
+        headers=limited_headers,
+        json={
+            "challengeId": limited_request.json()["challengeId"],
+            "agentId": agent_id,
+            "signature": "unused",
+        },
+    )
+    assert scope_denied_verify.status_code == 403
+    assert scope_denied_verify.json()["detail"]["error"] == "PLATFORM_SCOPE_REQUIRED"
 
     # Wrong-audience verification fails
     wrong_aud_verify = await client.post(
@@ -417,7 +459,7 @@ async def test_platforms_inbox_v2_auth_isolation_and_concurrent_replay_protectio
     new_secret_attempt = await client.post(
         "/api/v1/authentication/requests",
         headers={
-            "X-Descript-Platform-Id": new_cred_a["clientId"],
+            "X-Descript-Platform-Client-Id": new_cred_a["clientId"],
             "X-Descript-Platform-Secret": new_cred_a["clientSecret"],
         },
         json={"agentId": agent_id, "audience": "demobank"},

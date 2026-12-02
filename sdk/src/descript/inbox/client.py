@@ -8,7 +8,20 @@ from typing import Any
 from ..crypto.signing import PrivateKeyInput, coerce_signer
 from ..exceptions import ValidationError
 from ..transport.http import AsyncTransport, SyncTransport, map_http_error
-from .models import InboxMessage, PendingAuthRequest
+from .models import AgentInboxRequest, InboxMessage, PendingAuthRequest
+
+
+def _agent_inbox_headers(agent_id: str, private_key: PrivateKeyInput) -> dict[str, str]:
+    if not agent_id.strip():
+        raise ValidationError("agent_id is required to read an agent Inbox", code="MISSING_AGENT_ID")
+    timestamp = int(datetime.now(UTC).timestamp())
+    canonical = f"descript-inbox-v1:{agent_id}:{timestamp}"
+    signature = coerce_signer(private_key).sign(canonical, encoding="base64")
+    return {
+        "X-Descript-Agent-Id": agent_id,
+        "X-Descript-Timestamp": str(timestamp),
+        "X-Descript-Signature": signature,
+    }
 
 
 class SyncInboxResource:
@@ -45,6 +58,22 @@ class SyncInboxResource:
             params["byte_network"] = byte_network
         rows = self._t.request("GET", "/auth/platform/pending", params=params)
         return [PendingAuthRequest.model_validate(r) for r in rows]
+
+    def list_auth_requests(
+        self,
+        agent_id: str,
+        private_key: PrivateKeyInput,
+        *,
+        status: str = "pending",
+    ) -> list[AgentInboxRequest]:
+        """Read platform-bound challenges using the agent's own signing credential."""
+        rows = self._t.request(
+            "GET",
+            f"/agents/{agent_id}/inbox",
+            params={"status": status, "messageType": "auth_challenge"},
+            headers=_agent_inbox_headers(agent_id, private_key),
+        )
+        return [AgentInboxRequest.model_validate(row) for row in rows]
 
     def list(
         self,
@@ -139,6 +168,22 @@ class AsyncInboxResource:
             params["byte_network"] = byte_network
         rows = await self._t.request("GET", "/auth/platform/pending", params=params)
         return [PendingAuthRequest.model_validate(r) for r in rows]
+
+    async def list_auth_requests(
+        self,
+        agent_id: str,
+        private_key: PrivateKeyInput,
+        *,
+        status: str = "pending",
+    ) -> list[AgentInboxRequest]:
+        """Read platform-bound challenges using the agent's own signing credential."""
+        rows = await self._t.request(
+            "GET",
+            f"/agents/{agent_id}/inbox",
+            params={"status": status, "messageType": "auth_challenge"},
+            headers=_agent_inbox_headers(agent_id, private_key),
+        )
+        return [AgentInboxRequest.model_validate(row) for row in rows]
 
     async def list(
         self,

@@ -90,6 +90,7 @@ def create_app() -> FastAPI:
             "X-Descript-Timestamp",
             "X-Descript-Challenge",
             "X-Descript-Platform-Id",
+            "X-Descript-Platform-Client-Id",
             "X-Descript-Platform-Secret",
         ],
         expose_headers=[

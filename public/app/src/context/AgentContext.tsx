@@ -13,6 +13,8 @@ import { useAuth } from './AuthContext';
 interface AgentContextValue {
   agents: Agent[];
   networks: ByteNetwork[];
+  isNetworksLoading: boolean;
+  networkError: string | null;
   isLoading: boolean;
   error: string | null;
   registrationData: RegistrationData;
@@ -31,7 +33,8 @@ interface AgentContextValue {
 const DEFAULT_REGISTRATION: RegistrationData = {
   agentName: '',
   description: '',
-  byteNetwork: 'kiroween',
+  byteNetwork: 'atlas',
+  residence: '',
   agentType: 'autonomous',
   capabilities: [],
   credentialLabel: 'Primary Key',
@@ -43,27 +46,23 @@ export const AgentProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const { isAuthenticated } = useAuth();
   const [agents, setAgents] = useState<Agent[]>([]);
   const [networks, setNetworks] = useState<ByteNetwork[]>([]);
+  const [isNetworksLoading, setIsNetworksLoading] = useState(true);
+  const [networkError, setNetworkError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [registrationData, setRegistrationDataState] = useState<RegistrationData>(DEFAULT_REGISTRATION);
 
   const loadNetworks = useCallback(async () => {
+    setIsNetworksLoading(true);
+    setNetworkError(null);
     try {
       const list = await networkService.list();
       setNetworks(list);
-    } catch {
-      // Networks fallback if API temporarily unreachable
-      setNetworks([
-        {
-          slug: 'kiroween',
-          name: 'Kiroween Network',
-          residenceDomain: 'kiroween-residence',
-          description: 'Primary identity namespace for autonomous AI agents.',
-          issuer: 'Descript Root Authority',
-          policySummary: 'Ed25519 asymmetric credentials required.',
-          isPublic: true,
-        },
-      ]);
+    } catch (err) {
+      setNetworks([]);
+      setNetworkError(err instanceof Error ? err.message : 'Unable to load Networks.');
+    } finally {
+      setIsNetworksLoading(false);
     }
   }, []);
 
@@ -157,6 +156,8 @@ export const AgentProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       value={{
         agents,
         networks,
+        isNetworksLoading,
+        networkError,
         isLoading,
         error,
         registrationData,
