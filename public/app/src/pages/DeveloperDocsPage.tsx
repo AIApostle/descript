@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowUpRight,
   BookOpen,
@@ -132,7 +132,28 @@ function CodeBlock({ code, copyKey, language = 'python' }: { code: string; copyK
 
 function DocsContent() {
   const [activeSection, setActiveSection] = useState('quickstart');
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const { isDarkMode } = useTheme();
+
+  useEffect(() => {
+    const sectionElements = sections
+      .map(({ id }) => document.getElementById(id))
+      .filter((section): section is HTMLElement => section !== null);
+
+    const observer = new IntersectionObserver(
+      () => {
+        const readingLine = window.innerHeight * 0.28;
+        const currentSection = sectionElements.reduce((current, section) => (
+          section.getBoundingClientRect().top <= readingLine ? section.id : current
+        ), sectionElements[0]?.id ?? 'quickstart');
+        setActiveSection(currentSection);
+      },
+      { rootMargin: '-20% 0px -70% 0px' }
+    );
+
+    sectionElements.forEach((section) => observer.observe(section));
+    return () => observer.disconnect();
+  }, []);
 
   const navigateDoc = (id: string) => {
     setActiveSection(id);
@@ -140,25 +161,44 @@ function DocsContent() {
   };
 
   return (
-    <div className="docs-shell">
-      <aside className="docs-sidebar">
-        <div className="docs-sidebar-title">GUIDES</div>
-        {sections.map((section) => (
+    <div className={`docs-shell${isSidebarCollapsed ? ' docs-shell-collapsed' : ''}`}>
+      <aside className={`docs-sidebar${isSidebarCollapsed ? ' docs-sidebar-collapsed' : ''}`}>
+        <div className="docs-sidebar-heading">
+          <div className="docs-sidebar-title">GUIDES</div>
           <button
             type="button"
-            key={section.id}
-            className={activeSection === section.id ? 'docs-nav-item docs-nav-active' : 'docs-nav-item'}
-            onClick={() => navigateDoc(section.id)}
+            className="docs-sidebar-toggle"
+            aria-label={isSidebarCollapsed ? 'Expand documentation navigation' : 'Collapse documentation navigation'}
+            aria-expanded={!isSidebarCollapsed}
+            aria-controls="docs-section-navigation"
+            onClick={() => setIsSidebarCollapsed((collapsed) => !collapsed)}
           >
-            {section.icon}<span>{section.label}</span>
-            {activeSection === section.id && <ChevronRight className="docs-nav-chevron" />}
+            <ChevronRight />
           </button>
-        ))}
-        <div className="docs-sidebar-note">
-          <span><Command /></span>
-          <strong>SDK is in this repo</strong>
-          <p>Python package source: <code>sdk/src/descript</code></p>
         </div>
+        <nav id="docs-section-navigation" className="docs-sidebar-nav" aria-label="Documentation sections">
+          {sections.map((section) => (
+            <button
+              type="button"
+              key={section.id}
+              className={activeSection === section.id ? 'docs-nav-item docs-nav-active' : 'docs-nav-item'}
+              aria-current={activeSection === section.id ? 'location' : undefined}
+              aria-label={section.label}
+              title={section.label}
+              onClick={() => navigateDoc(section.id)}
+            >
+              {section.icon}<span>{section.label}</span>
+              {activeSection === section.id && <ChevronRight className="docs-nav-chevron" />}
+            </button>
+          ))}
+        </nav>
+        {!isSidebarCollapsed && (
+          <div className="docs-sidebar-note">
+            <span><Command /></span>
+            <strong>SDK is in this repo</strong>
+            <p>Python package source: <code>sdk/src/descript</code></p>
+          </div>
+        )}
       </aside>
 
       <article className="docs-article">
