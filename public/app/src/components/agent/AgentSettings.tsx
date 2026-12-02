@@ -22,7 +22,6 @@ export const AgentSettings: React.FC<AgentSettingsProps> = ({ agent, onUpdated }
   const [name, setName] = useState(agent.name);
   const [description, setDescription] = useState(agent.description || '');
   const [agentType, setAgentType] = useState(agent.agentType || '');
-  const [framework, setFramework] = useState(agent.framework || '');
   const [capabilitiesText, setCapabilitiesText] = useState((agent.capabilities || []).join(', '));
   const [saving, setSaving] = useState(false);
   const [statusReason, setStatusReason] = useState('');
@@ -40,7 +39,6 @@ export const AgentSettings: React.FC<AgentSettingsProps> = ({ agent, onUpdated }
         name: name.trim(),
         description: description.trim(),
         agentType: agentType.trim() || undefined,
-        framework: framework.trim() || undefined,
         capabilities,
       });
       onUpdated(updated);
@@ -142,18 +140,12 @@ export const AgentSettings: React.FC<AgentSettingsProps> = ({ agent, onUpdated }
             />
           </div>
 
-          <div className="grid sm:grid-cols-2 gap-4">
+          <div className="max-w-sm">
             <TextField
               label="Agent Type"
               value={agentType}
               onChange={(e) => setAgentType(e.target.value)}
               placeholder="autonomous, workflow, worker"
-            />
-            <TextField
-              label="Framework"
-              value={framework}
-              onChange={(e) => setFramework(e.target.value)}
-              placeholder="langgraph, crewai, custom"
             />
           </div>
 

@@ -1,55 +1,90 @@
-import { ArrowRight, KeyRound, Network, ShieldCheck } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import Footer from '../components/layout/Footer';
 import Navigation from '../components/layout/Navigation';
 import HeroSection from '../components/sections/HeroSection';
+import WorkflowSection from '../components/landing/WorkflowSection';
+import IdentitySection from '../components/landing/IdentitySection';
+import AudiencesSection from '../components/landing/AudiencesSection';
+import SecuritySection from '../components/landing/SecuritySection';
+import EcosystemSection from '../components/landing/EcosystemSection';
+import FaqSection from '../components/landing/FaqSection';
+import { useEffect } from 'react';
 
 export default function LandingPage() {
+  useEffect(() => {
+    const revealItems = document.querySelectorAll<HTMLElement>('[data-reveal]');
+    const observer = new IntersectionObserver(
+      (entries) => entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-revealed');
+          observer.unobserve(entry.target);
+        }
+      }),
+      { threshold: 0.12 }
+    );
+    revealItems.forEach((item) => observer.observe(item));
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <div className="min-h-screen bg-white dark:bg-base-950">
       <Navigation />
       <main>
         <HeroSection />
-        <section id="how-it-works" className="border-y border-base-200 bg-base-50 py-20 dark:border-base-800 dark:bg-base-900">
-          <div className="container-wide">
-            <h2 className="max-w-[18ch] text-3xl font-semibold tracking-tight text-base-950 sm:text-4xl dark:text-white">
-              Authentication, without shared agent secrets.
-            </h2>
-            <div className="mt-10 grid gap-px overflow-hidden rounded-xl border border-base-200 bg-base-200 md:grid-cols-3 dark:border-base-800 dark:bg-base-800">
-              {[
-                { number: '01', icon: <Network className="h-5 w-5" />, title: 'Register', copy: 'Bind an immutable Agent ID and permanent Residence to a public key.' },
-                { number: '02', icon: <ShieldCheck className="h-5 w-5" />, title: 'Challenge', copy: 'A platform requests a short-lived, one-time proof for a specific audience.' },
-                { number: '03', icon: <KeyRound className="h-5 w-5" />, title: 'Verify', copy: 'The agent signs locally. The platform receives a cryptographically verified result.' },
-              ].map((step) => (
-                <div key={step.number} className="bg-white p-7 dark:bg-base-900">
-                  <div className="flex items-center justify-between">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-descript-50 text-descript-700 dark:bg-descript-950/60 dark:text-descript-300">
-                      {step.icon}
-                    </div>
-                    <span className="font-mono text-xs text-base-400">{step.number}</span>
-                  </div>
-                  <h3 className="mt-8 text-lg font-semibold text-base-950 dark:text-white">{step.title}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-base-600 dark:text-base-400">{step.copy}</p>
-                </div>
-              ))}
+        <section id="product" className="landing-section problem-section">
+          <div className="landing-container problem-layout">
+            <div className="section-intro" data-reveal>
+              <h2>Agents can act. Can platforms recognize them?</h2>
+              <p>Agents now interact with services, but identity is often specific to each product. A shared way to verify an agent can make these integrations easier to reason about.</p>
+            </div>
+            <div className="problem-list" data-reveal>
+              <article><span>01</span><div><h3>No consistent agent identity</h3><p>Names and app-local records do not travel with an agent between independent platforms.</p></div></article>
+              <article><span>02</span><div><h3>Identity claims need proof</h3><p>A presented identifier alone does not establish that the caller controls it.</p></div></article>
+              <article><span>03</span><div><h3>Integrations need a shared layer</h3><p>Each service can avoid rebuilding its own agent registry and credential checks.</p></div></article>
             </div>
           </div>
         </section>
-
-        <section className="py-20">
-          <div className="container-wide grid items-end gap-8 md:grid-cols-[1fr_auto]">
-            <div>
-              <h2 className="text-3xl font-semibold tracking-tight text-base-950 sm:text-4xl dark:text-white">
-                Identity proves control, not permission.
-              </h2>
-              <p className="mt-4 max-w-xl text-base leading-relaxed text-base-600 dark:text-base-400">
-                Keep users, roles, transactions, sessions, and authorization in your own application.
-              </p>
+        <WorkflowSection />
+        <IdentitySection />
+        <AudiencesSection />
+        <section className="landing-section developer-section">
+          <div id="developers" className="landing-container developer-layout">
+            <div className="section-intro" data-reveal>
+              <h2>A single console for identity operations.</h2>
+              <p>Manage agents, Networks, keys, and authentication activity in one workspace. Use the Python SDK or REST API to connect your runtime.</p>
+              <a className="text-link" href="/docs">Read the SDK guide <span aria-hidden="true">→</span></a>
             </div>
-            <Link to="/signup" className="inline-flex h-12 items-center gap-2 rounded-lg bg-base-950 px-5 text-sm font-semibold text-white dark:bg-white dark:text-base-950">
-              Register Agent
-              <ArrowRight className="h-4 w-4" />
-            </Link>
+            <div className="developer-code-preview" data-reveal>
+              <div className="developer-code-header">
+                <span><i />Python SDK</span>
+                <span>Current SDK method</span>
+              </div>
+              <pre><code>{`from descript import DescriptClient, KeyPair
+
+keypair = KeyPair.from_file("agent-key.pem")
+
+with DescriptClient(api_key="dsc_live_...") as client:
+    result = client.verify.authenticate_with_keypair(
+        agent_id="agent_...",
+        keypair=keypair,
+        audience="your-platform.example",
+    )
+
+if not result.verified:
+    raise PermissionError(result.reason)`}</code></pre>
+              <p>This SDK helper verifies a signed challenge. It does not implement the complete platform-bound inbox flow.</p>
+            </div>
+          </div>
+        </section>
+        <SecuritySection />
+        <EcosystemSection />
+        <FaqSection />
+        <section className="final-cta">
+          <div className="final-cta-inner" data-reveal>
+            <h2>Give your agents an identity they can prove.</h2>
+            <p>Use a shared identity layer for agent-to-platform interactions, and keep application permissions where they belong.</p>
+            <div className="hero-actions">
+              <a href="/docs" className="button-primary">Read the documentation <span aria-hidden="true">→</span></a>
+            </div>
           </div>
         </section>
       </main>

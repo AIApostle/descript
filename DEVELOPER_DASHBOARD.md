@@ -164,7 +164,8 @@ This is a high-importance flow because Residence is permanent.
 Fields:
 - Display name (required).
 - Description (optional).
-- Agent type/framework (optional metadata only; do not make framework selection a blocker).
+- Agent type (optional metadata only; do not make classification a blocker).
+- Do not require or display a runtime framework selection.
 - Optional tags if genuinely supported.
 
 Validation:

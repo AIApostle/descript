@@ -7,7 +7,7 @@ import { NotificationProvider } from './context/NotificationContext';
 import { ThemeProvider } from './context/ThemeContext';
 import AgentProfilePage from './pages/AgentProfilePage';
 import DashboardPage from './pages/DashboardPage';
-import DevelopersPage from './pages/DevelopersPage';
+import DeveloperDocsPage from './pages/DeveloperDocsPage';
 import LandingPage from './pages/LandingPage';
 import LoginPage from './pages/LoginPage';
 import NotFoundPage from './pages/NotFoundPage';
@@ -29,8 +29,8 @@ function App() {
                   <Route path="/" element={<LandingPage />} />
                   <Route path="/login" element={<LoginPage />} />
                   <Route path="/signup" element={<SignupPage />} />
-                  <Route path="/docs" element={<DevelopersPage />} />
-                  <Route path="/developers" element={<DevelopersPage />} />
+                  <Route path="/docs" element={<DeveloperDocsPage />} />
+                  <Route path="/developers" element={<DeveloperDocsPage />} />
 
                   {/* Protected Controller Platform Routes */}
                   <Route
@@ -95,6 +95,10 @@ function App() {
                   />
                   <Route
                     path="/activity"
+                    element={<AuthGuard><ResourceDirectoryPage /></AuthGuard>}
+                  />
+                  <Route
+                    path="/inboxes"
                     element={<AuthGuard><ResourceDirectoryPage /></AuthGuard>}
                   />
 

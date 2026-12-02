@@ -53,6 +53,8 @@ A developer should be able to register an agent once, give it a permanent identi
 
 A platform should be able to integrate Descript without handing over its customer database, business logic, permissions or operational dashboard.
 
+An integrating platform registers once and receives a server-side platform credential. That credential identifies the calling platform to Descript, and each authentication request carries the registered Platform ID and audience through to the agent so the agent runtime can identify which platform initiated the request. Platform registration, credential lifecycle and challenge handling must be available through the supported SDK as well as the API.
+
 ### Product promise
 
 **Register an agent once. Let participating platforms verify it wherever Descript is integrated.**
@@ -97,9 +99,10 @@ The person or organization integrating Descript into a product or service.
 
 They can:
 - Register a platform/application with Descript.
-- Obtain platform credentials.
+- Obtain server-side platform credentials that identify the platform to Descript.
 - Configure allowed audiences and integration settings.
-- Use Descript's challenge and verification APIs.
+- Use Descript's challenge and verification APIs through the SDK or REST API.
+- Identify their registered Platform ID and audience in each agent authentication request.
 - View verification activity for their platform.
 - Rotate or revoke platform credentials.
 
@@ -133,11 +136,12 @@ It is the canonical machine identifier. It is not a display name and is not chan
 
 A Network is a namespace within which Residence names are unique.
 
-Examples used for illustration only:
-- `health`
-- `finance`
-- `education`
-- `default`
+Example Network names for product design and seeded catalog review:
+- **Atlas** - general-purpose public agent identities.
+- **Commons** - open community and interoperability testing.
+- **Sandbox** - non-production development and integration testing.
+
+Names and slugs must be reviewed against existing ownership and namespace policy before adoption. Keep slugs short, readable and stable; a display-name improvement must not silently change a Network ID, slug or any existing agent address. Domain-specific Networks can be added when there is a real governance or policy boundary, not just as decorative categories.
 
 A Network has an immutable internal Network ID and a normalized slug. Network creation, ownership and approval rules must be explicit. Do not allow a developer to impersonate an established organization or claim a protected namespace without an administrative approval mechanism.
 
@@ -242,7 +246,7 @@ If registration fails, no Residence reservation should be left behind unless the
    - Challenge/request ID.
    - Issued-at and expiry.
    - Required proof purpose and relevant context.
-6. Descript places the challenge in the agent's programmatic Inbox.
+6. Descript places the challenge in the agent's programmatic Inbox. The request makes the registered Platform ID and intended audience available to the agent, so the agent can identify the caller and apply its own request-handling policy.
 7. Agent runtime retrieves the pending request using its agent credential and signs the canonical challenge payload with its Ed25519 private key.
 8. Agent returns the signed proof to the platform.
 9. Platform backend submits the proof to Descript for verification using its own platform credential.
@@ -268,9 +272,11 @@ The platform may not treat a challenge as verified merely because an agent retur
 3. Descript assigns a Platform ID and issues platform credentials.
 4. Secret is displayed only once at creation/rotation and stored hashed or using an appropriate secure secret-management design.
 5. Developer configures allowed audiences/origins as appropriate. Browser origins are not a substitute for authenticating the platform backend.
-6. Developer uses server-side API/SDK to create authentication requests and verify proofs.
-7. Platform persists the Agent ID and its own local account mapping.
-8. Platform handles its own sessions, roles, scopes, business logic and audit records.
+6. The platform backend uses its credential to authenticate each server-to-server request. The credential identifies the registered platform; it does not identify a human user or an agent.
+7. Platform uses the server-side SDK or REST API to create authentication requests and verify proofs. The SDK must expose platform registration/credential management to developer tools and authenticated challenge operations to the platform backend.
+8. Each challenge and Inbox request exposes the immutable Platform ID and audience to the agent runtime. The agent SDK must return this verified request context to the caller so the agent can recognize which registered platform initiated it.
+9. Platform persists the Agent ID and its own local account mapping.
+10. Platform handles its own sessions, roles, scopes, business logic and audit records.
 
 ---
 
@@ -299,6 +305,10 @@ Priority: **P0 = required for MVP**, **P1 = useful after core flow**, **P2 = fut
 ### FR-03 — Residence availability and reservation (P0)
 
 - Availability is checked within the selected Network.
+- The registration UI checks availability as the developer types, using a debounced server request scoped to the selected Network.
+- Availability responses must be explicit (`available`, `taken`, or `invalid`); network/API failures must remain an unknown/error state and must never be shown as available.
+- The availability check is advisory only. Agent creation must atomically re-check and reserve the Residence to prevent races between concurrent registrations.
+- Changing Network or Residence invalidates any prior availability result. Only a response for the current normalized value and Network may be shown.
 - Uniqueness is enforced on `(network_id, normalized_residence)`.
 - Normalization rules must be documented and consistent. At minimum, case-insensitive comparison should prevent `GetWell` and `getwell` colliding.
 - The registration confirmation screen must display the exact Network, Residence and address.
@@ -334,6 +344,8 @@ Priority: **P0 = required for MVP**, **P1 = useful after core flow**, **P2 = fut
 - Register and view platforms owned by a developer.
 - Assign immutable Platform ID.
 - Issue platform credentials suitable for server-to-server use.
+- Platform credentials authenticate and identify the registered platform on every protected platform API request. Bind each credential to one Platform ID, allowed audiences and least-privilege scopes.
+- Include the immutable Platform ID and audience in the agent-visible authentication request context. The agent SDK must expose that context so an agent can distinguish the requesting platform.
 - Never expose platform secrets in frontend code or logs.
 - Store secrets hashed where verification can be performed by hash comparison; otherwise use an appropriate managed secret vault/encryption design and document why.
 - Support secret rotation and revocation.
@@ -384,7 +396,9 @@ Implement the dashboard described in `DEVELOPER_DASHBOARD.md`. It is the only De
 Provide a typed Python SDK for:
 - Developer management operations where appropriate.
 - Agent Inbox retrieval and signed challenge response.
-- Platform challenge creation and proof verification.
+- Platform registration and safe platform credential lifecycle operations.
+- Platform-authenticated challenge creation and proof verification.
+- Agent-visible, validated platform identity and audience context on Inbox requests.
 - Credential-safe configuration.
 - Timeouts, clear exceptions, retries only where safe, and redacted logs.
 
@@ -685,6 +699,7 @@ These are proposed resource boundaries, not a license to invent unreviewed proto
 ### Networks
 - `GET /api/v1/networks`
 - `GET /api/v1/networks/{network_id}`
+- `GET /api/v1/networks/{network_id}/residences/availability?name={residence}` — advisory, normalized Network-scoped availability check; final uniqueness is enforced atomically by agent creation.
 - Administrative/request endpoints for network creation as appropriate.
 
 ### Agents

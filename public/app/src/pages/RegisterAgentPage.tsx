@@ -65,12 +65,7 @@ export default function RegisterAgentPage() {
     const dErr = validateDescription(registrationData.description || '');
     setNameError(nErr);
     setDescError(dErr);
-    if (
-      nErr ||
-      dErr ||
-      !registrationData.byteNetwork ||
-      !registrationData.residence.trim()
-    ) return;
+    if (nErr || dErr || !registrationData.byteNetwork || !permanentConfirmed) return;
 
     const capabilities = capabilitiesInput
       .split(',')
@@ -115,7 +110,6 @@ export default function RegisterAgentPage() {
         publicKey,
         algorithm: 'ed25519',
         agentType: registrationData.agentType,
-        framework: registrationData.framework,
         capabilities: registrationData.capabilities,
         credentialLabel: registrationData.credentialLabel || 'Primary Key',
       });
@@ -246,8 +240,7 @@ export default function RegisterAgentPage() {
                 )}
               </div>
 
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div>
+              <div className="max-w-sm">
                   <label
                     htmlFor="agent-type"
                     className="block text-sm font-medium text-base-700 dark:text-base-200 mb-1.5"
@@ -265,48 +258,25 @@ export default function RegisterAgentPage() {
                     <option value="worker">Background Worker</option>
                     <option value="custom">Custom</option>
                   </select>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="residence"
-                    className="block text-sm font-medium text-base-700 dark:text-base-200 mb-1.5"
-                  >
-                    Permanent Residence <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    id="residence"
-                    value={registrationData.residence}
-                    onChange={(e) => setRegistrationData({ residence: e.target.value })}
-                    placeholder="ledger-sentinel"
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-base-300 dark:border-base-700 bg-white dark:bg-base-950 text-sm text-base-900 dark:text-base-100 outline-none focus:border-descript-500 focus:ring-2 focus:ring-descript-500/20"
-                  />
-                  <p className="mt-1.5 text-xs text-base-500 dark:text-base-400">
-                    Derived address: {registrationData.residence || 'your-residence'}@{registrationData.byteNetwork}.descript.id
-                  </p>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="agent-framework"
-                    className="block text-sm font-medium text-base-700 dark:text-base-200 mb-1.5"
-                  >
-                    Runtime Framework
-                  </label>
-                  <select
-                    id="agent-framework"
-                    value={registrationData.framework || 'custom'}
-                    onChange={(e) => setRegistrationData({ framework: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-base-300 dark:border-base-700 bg-white dark:bg-base-950 text-sm text-base-900 dark:text-base-100"
-                  >
-                    <option value="custom">Python SDK / Custom</option>
-                    <option value="langgraph">LangGraph / LangChain</option>
-                    <option value="crewai">CrewAI</option>
-                    <option value="adk">Google ADK</option>
-                    <option value="autogen">AutoGen</option>
-                  </select>
-                </div>
               </div>
+
+              {selectedNetwork && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900/70 dark:bg-amber-950/30">
+                  <div className="text-sm font-semibold text-amber-950 dark:text-amber-100">Residence is permanent</div>
+                  <p className="mt-1 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
+                    The current API assigns this Network's configured Residence, <strong>{selectedNetwork.residenceDomain}</strong>. It does not yet support choosing a custom Residence. The product direction defines Residence as permanent and non-transferable.
+                  </p>
+                  <label className="mt-3 flex items-start gap-2.5 text-xs font-medium leading-relaxed text-amber-950 dark:text-amber-100">
+                    <input
+                      type="checkbox"
+                      checked={permanentConfirmed}
+                      onChange={(event) => setPermanentConfirmed(event.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-amber-400 text-descript-600"
+                    />
+                    I understand the Network-configured Residence is permanent and cannot be changed or reassigned.
+                  </label>
+                </div>
+              )}
 
               <TextField
                 label="Capabilities (optional)"
@@ -475,18 +445,6 @@ export default function RegisterAgentPage() {
                     />
                     <span className="text-sm font-medium text-base-800 dark:text-base-200">
                       I have securely saved my private key
-                    </span>
-                  </label>
-
-                  <label className="flex items-start gap-3 p-3.5 rounded-xl border border-amber-200 bg-amber-50/70 dark:border-amber-900/70 dark:bg-amber-950/30 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={permanentConfirmed}
-                      onChange={(e) => setPermanentConfirmed(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 rounded border-base-300 text-descript-600"
-                    />
-                    <span className="text-sm leading-relaxed text-amber-900 dark:text-amber-200">
-                      I understand this Residence is permanent within {registrationData.byteNetwork}. It cannot be renamed, transferred, released, or assigned to another agent.
                     </span>
                   </label>
 

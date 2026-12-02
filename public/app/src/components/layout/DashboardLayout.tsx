@@ -2,19 +2,20 @@ import React, { useState } from 'react';
 import {
   Activity,
   Bot,
+  ChevronDown,
   Code2,
   Fingerprint,
   Globe,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
   Moon,
+  Network,
   Plus,
   Settings,
   Sun,
   X,
-  KeyRound,
-  Network,
 } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -26,6 +27,33 @@ interface DashboardLayoutProps {
   subtitle?: string;
   actions?: React.ReactNode;
 }
+
+const navigationGroups = [
+  {
+    label: 'MAIN',
+    items: [
+      { to: '/dashboard', label: 'Overview', icon: <LayoutDashboard /> },
+      { to: '/agents', label: 'My Agents', icon: <Bot /> },
+      { to: '/networks', label: 'Networks', icon: <Network /> },
+      { to: '/platforms', label: 'Platforms', icon: <Globe /> },
+    ],
+  },
+  {
+    label: 'SECURITY & OPERATIONS',
+    items: [
+      { to: '/credentials', label: 'Credentials & Keys', icon: <KeyRound /> },
+      { to: '/inboxes', label: 'Agent Inboxes', icon: <Activity /> },
+      { to: '/activity', label: 'Authentication Activity', icon: <Activity /> },
+    ],
+  },
+  {
+    label: 'DEVELOPERS',
+    items: [
+      { to: '/developers', label: 'API & SDK', icon: <Code2 /> },
+      { to: '/settings', label: 'Settings', icon: <Settings /> },
+    ],
+  },
+];
 
 export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   children,
@@ -39,188 +67,156 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const navigate = useNavigate();
   const location = useLocation();
 
-  const isNavActive = (to: string) => {
-    if (to.includes('?')) {
-      return location.pathname + location.search === to;
-    }
-    return location.pathname === to && (!location.search || location.search === '');
-  };
+  const isActive = (to: string) =>
+    to === '/dashboard'
+      ? location.pathname === '/dashboard'
+      : location.pathname === to || location.pathname.startsWith(`${to}/`);
 
-  const navItems = [
-    { to: '/dashboard', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
-    { to: '/agents', label: 'My Agents', icon: <Bot className="h-4 w-4" /> },
-    { to: '/platforms', label: 'My Platforms', icon: <Globe className="h-4 w-4" /> },
-    { to: '/networks', label: 'Networks', icon: <Network className="h-4 w-4" /> },
-    { to: '/credentials', label: 'Credentials & Keys', icon: <KeyRound className="h-4 w-4" /> },
-    { to: '/activity', label: 'Authentication Activity', icon: <Activity className="h-4 w-4" /> },
-    { to: '/developers', label: 'API & SDK', icon: <Code2 className="h-4 w-4" /> },
-    { to: '/settings', label: 'Settings', icon: <Settings className="h-4 w-4" /> },
-  ];
-
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
-  };
-
-  const sidebarContent = (
-    <div className="flex flex-col h-full bg-white dark:bg-base-900 border-r border-base-200 dark:border-base-800">
-      <div className="h-16 px-5 flex items-center justify-between border-b border-base-200 dark:border-base-800">
-        <Link to="/" className="flex items-center gap-2.5">
-          <div className="h-8 w-8 rounded-full bg-descript-600 text-white flex items-center justify-center shadow-md shadow-descript-600/25">
+  const sidebar = (
+    <div className="flex h-full flex-col bg-white dark:bg-base-950">
+      <div className="border-b border-base-200 px-4 pb-4 pt-5 dark:border-base-800">
+        <Link to="/" className="flex items-center gap-3 rounded-lg px-2 py-1.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-descript-600 text-white">
             <Fingerprint className="h-4 w-4" />
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-lg text-base-900 dark:text-white">Descript</span>
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/80">
-              <span className="status-beacon">
-                <span className="status-beacon-ping bg-emerald-400" />
-                <span className="status-beacon-dot bg-emerald-500" />
-              </span>
-              Neon Active
-            </span>
-          </div>
+          </span>
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold tracking-tight text-base-950 dark:text-white">DESCRIPT</span>
+            <span className="block text-xs text-base-500 dark:text-base-400">Developer Console</span>
+          </span>
         </Link>
-        <button
-          type="button"
-          onClick={() => setSidebarOpen(false)}
-          className="lg:hidden p-1.5 rounded-lg text-base-500 hover:bg-base-100 dark:hover:bg-base-800"
-          aria-label="Close sidebar"
-        >
-          <X className="h-5 w-5" />
-        </button>
       </div>
 
-      <nav className="flex-1 p-4 space-y-1.5" aria-label="Dashboard navigation">
-        {navItems.map((item) => {
-          const active = isNavActive(item.to);
-          return (
-            <Link
-              key={item.to}
-              to={item.to}
-              onClick={() => setSidebarOpen(false)}
-              className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                active
-                  ? 'bg-descript-50 text-descript-700 dark:bg-descript-950/80 dark:text-descript-300 font-semibold shadow-2xs'
-                  : 'text-base-600 dark:text-base-300 hover:bg-base-100 dark:hover:bg-base-800 hover:text-base-950 dark:hover:text-white'
-              }`}
-            >
-              {item.icon}
-              <span>{item.label}</span>
-            </Link>
-          );
-        })}
-
-        <div className="pt-4 mt-4 border-t border-base-200 dark:border-base-800">
-          <Link
-            to="/agents"
-            onClick={() => setSidebarOpen(false)}
-            className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-base-600 dark:text-base-300 hover:bg-base-100 dark:hover:bg-base-800"
-          >
-            <Bot className="h-4 w-4" />
-            <span>All Agents</span>
-          </Link>
+      <div className="px-4 pb-5 pt-4">
+        <div className="flex items-center justify-between rounded-lg border border-base-200 bg-base-50 px-3 py-2.5 dark:border-base-800 dark:bg-base-900">
+          <span className="min-w-0">
+            <span className="block text-[10px] font-medium uppercase tracking-[0.14em] text-base-400">Workspace</span>
+            <span className="mt-0.5 block truncate text-sm font-medium text-base-800 dark:text-base-100">My Workspace</span>
+          </span>
+          <ChevronDown className="h-4 w-4 shrink-0 text-base-400" />
         </div>
+      </div>
+
+      <nav className="flex-1 space-y-6 overflow-y-auto px-3 pb-5" aria-label="Developer console">
+        {navigationGroups.map((group) => (
+          <div key={group.label}>
+            <h2 className="mb-2 px-3 text-[10px] font-semibold tracking-[0.12em] text-base-400">
+              {group.label}
+            </h2>
+            <div className="space-y-0.5">
+              {group.items.map((item) => {
+                const active = isActive(item.to);
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    onClick={() => setSidebarOpen(false)}
+                    aria-current={active ? 'page' : undefined}
+                    className={`group flex items-center gap-3 rounded-md px-3 py-2 text-[13px] transition-colors ${
+                      active
+                        ? 'bg-descript-50 font-medium text-descript-800 dark:bg-descript-950/60 dark:text-descript-200'
+                        : 'text-base-600 hover:bg-base-100 hover:text-base-950 dark:text-base-300 dark:hover:bg-base-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {React.cloneElement(item.icon, { className: 'h-4 w-4 shrink-0' })}
+                    <span className="truncate">{item.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </nav>
 
-      <div className="p-4 border-t border-base-200 dark:border-base-800 space-y-3">
-        <div className="flex items-center justify-between px-2">
-          <span className="text-xs font-medium text-base-500 dark:text-base-400">Theme</span>
+      <div className="border-t border-base-200 p-3 dark:border-base-800">
+        <div className="flex items-center gap-2 rounded-lg px-2 py-2">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-base-100 text-xs font-semibold text-base-700 dark:bg-base-800 dark:text-base-200">
+            {(user?.name || user?.email || 'D').slice(0, 1).toUpperCase()}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-xs font-medium text-base-900 dark:text-base-100">{user?.name || 'Developer'}</div>
+            <div className="truncate text-[11px] text-base-500 dark:text-base-400">{user?.email}</div>
+          </div>
           <button
             type="button"
             onClick={toggleTheme}
-            aria-label="Toggle color theme"
-            className="p-2 rounded-lg border border-base-200 dark:border-base-700 text-base-600 dark:text-base-300 hover:bg-base-100 dark:hover:bg-base-800 transition-colors"
+            aria-label={`Switch to ${isDarkMode ? 'light' : 'dark'} theme`}
+            className="rounded-md p-2 text-base-500 hover:bg-base-100 hover:text-base-900 dark:hover:bg-base-800 dark:hover:text-white"
           >
             {isDarkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              navigate('/login');
+            }}
+            aria-label="Sign out"
+            className="rounded-md p-2 text-base-500 hover:bg-base-100 hover:text-base-900 dark:hover:bg-base-800 dark:hover:text-white"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
         </div>
-
-        <div className="px-3 py-2.5 rounded-xl bg-base-50 dark:bg-base-950 border border-base-200 dark:border-base-800">
-          <div className="text-xs font-semibold text-base-900 dark:text-base-100 truncate">
-            {user?.name || 'Controller'}
-          </div>
-          <div className="text-[11px] text-base-500 dark:text-base-400 truncate">{user?.email}</div>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="w-full flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-sm font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
-        >
-          <LogOut className="h-4 w-4" />
-          <span>Sign Out</span>
-        </button>
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-base-50 dark:bg-base-950 flex">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen no-print">
-        {sidebarContent}
+    <div className="min-h-screen bg-base-50 text-base-900 dark:bg-base-950 dark:text-base-50">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[252px] border-r border-base-200 dark:border-base-800 lg:block">
+        {sidebar}
       </aside>
 
-      {/* Mobile Drawer */}
       {sidebarOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex no-print">
-          <div
-            className="fixed inset-0 bg-base-950/50 backdrop-blur-xs"
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <button
+            type="button"
+            aria-label="Close navigation"
+            className="absolute inset-0 bg-base-950/50"
             onClick={() => setSidebarOpen(false)}
           />
-          <aside className="relative w-72 max-w-[85vw] h-full z-10">{sidebarContent}</aside>
+          <aside className="relative z-10 h-full w-[280px] max-w-[86vw] border-r border-base-200 shadow-xl dark:border-base-800">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(false)}
+              aria-label="Close navigation"
+              className="absolute right-3 top-4 z-20 rounded-md p-2 text-base-500 hover:bg-base-100 dark:hover:bg-base-800"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            {sidebar}
+          </aside>
         </div>
       )}
 
-      {/* Main Content */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-16 px-4 sm:px-8 bg-white dark:bg-base-900 border-b border-base-200 dark:border-base-800 flex items-center justify-between gap-4 sticky top-0 z-30 no-print">
-          <div className="flex items-center gap-3 min-w-0">
+      <div className="min-h-screen lg:pl-[252px]">
+        <header className="sticky top-0 z-20 flex min-h-[64px] items-center justify-between gap-4 border-b border-base-200 bg-white/90 px-4 backdrop-blur-md dark:border-base-800 dark:bg-base-950/90 sm:px-7">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              aria-label="Open navigation menu"
-              className="lg:hidden p-2 rounded-lg text-base-600 dark:text-base-300 hover:bg-base-100 dark:hover:bg-base-800"
+              aria-label="Open navigation"
+              className="rounded-md p-2 text-base-600 hover:bg-base-100 dark:text-base-300 dark:hover:bg-base-900 lg:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
             <div className="min-w-0">
-              <div className="flex items-center gap-2.5">
-                {title && (
-                  <h1 className="text-lg font-semibold text-base-900 dark:text-white truncate">
-                    {title}
-                  </h1>
-                )}
-                <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/80">
-                  <span className="status-beacon">
-                    <span className="status-beacon-ping bg-emerald-400" />
-                    <span className="status-beacon-dot bg-emerald-500" />
-                  </span>
-                  Neon Active
-                </span>
-              </div>
-              {subtitle && (
-                <p className="text-xs text-base-500 dark:text-base-400 truncate hidden sm:block">
-                  {subtitle}
-                </p>
-              )}
+              <h1 className="truncate text-sm font-semibold text-base-950 dark:text-white">{title}</h1>
+              {subtitle && <p className="hidden truncate text-xs text-base-500 dark:text-base-400 sm:block">{subtitle}</p>}
             </div>
           </div>
-
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex shrink-0 items-center gap-2">
             {actions}
             <Link
               to="/agents/new"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-descript-600 hover:bg-descript-700 text-white text-xs sm:text-sm font-semibold transition-colors"
+              className="inline-flex h-9 items-center gap-2 rounded-md bg-descript-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-descript-700 active:translate-y-px sm:text-sm"
             >
               <Plus className="h-4 w-4" />
               <span className="hidden sm:inline">Register Agent</span>
-              <span className="sm:hidden">New</span>
+              <span className="sm:hidden">New agent</span>
             </Link>
           </div>
         </header>
-
-        <main className="flex-1 p-4 sm:p-8 max-w-6xl w-full mx-auto">{children}</main>
+        <main className="mx-auto w-full max-w-[1500px] px-4 py-6 sm:px-7 sm:py-8">{children}</main>
       </div>
     </div>
   );

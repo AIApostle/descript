@@ -58,7 +58,6 @@ export interface Agent {
   residence: string;
   status: AgentStatus;
   agentType?: string | null;
-  framework?: string | null;
   capabilities: string[];
   publicMetadata?: Record<string, unknown>;
   createdAt: string;
@@ -74,7 +73,6 @@ export interface AgentCreateDTO {
   publicKey: string;
   algorithm?: 'ed25519';
   agentType?: string;
-  framework?: string;
   capabilities?: string[];
   publicMetadata?: Record<string, unknown>;
   credentialLabel?: string;
@@ -85,7 +83,6 @@ export interface AgentUpdateDTO {
   description?: string;
   status?: AgentStatus;
   agentType?: string;
-  framework?: string;
   capabilities?: string[];
   publicMetadata?: Record<string, unknown>;
   reason?: string;

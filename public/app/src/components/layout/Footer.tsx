@@ -15,12 +15,8 @@ export default function Footer() {
               <span className="font-semibold text-lg text-base-950 dark:text-white">Descript</span>
             </Link>
             <p className="text-xs sm:text-sm text-base-500 dark:text-base-400 max-w-sm leading-relaxed mb-4">
-              The cryptographic identity, credential registration, and verification standard for autonomous AI agents.
+              A developer platform for registering agent identities, managing signing keys, and verifying signed challenges.
             </p>
-            <div className="flex items-center gap-2 text-xs text-base-400 font-mono">
-              <span className="h-2 w-2 rounded-full bg-descript-500 animate-pulse" />
-              <span>Cryptographic Identity Standard • Ed25519 Engine</span>
-            </div>
           </div>
 
           {/* Product links */}
@@ -41,7 +37,7 @@ export default function Footer() {
               </li>
               <li>
                 <Link to="/developers" className="hover:text-base-900 dark:hover:text-white transition-colors">
-                  API Keys & Health
+                  Credentials & Keys
                 </Link>
               </li>
             </ul>
@@ -65,48 +61,41 @@ export default function Footer() {
               </li>
               <li>
                 <a
-                  href="https://github.com/AIApostle/descript"
+                  href="https://github.com/AIApostle/descript/tree/main/sdk"
                   target="_blank"
                   rel="noreferrer"
                   className="hover:text-base-900 dark:hover:text-white transition-colors flex items-center gap-1"
                 >
-                  <span>GitHub Repository</span>
+                  <span>Python SDK source on GitHub</span>
                 </a>
               </li>
             </ul>
           </div>
 
-          {/* Standards & Specs */}
+          {/* Product foundations */}
           <div>
             <div className="text-xs font-bold uppercase tracking-wider text-base-900 dark:text-white mb-3">
-              Standards
+              Foundations
             </div>
             <ul className="space-y-2 text-xs sm:text-sm text-base-500 dark:text-base-400">
               <li>
-                <span className="hover:text-base-900 dark:hover:text-white transition-colors">
-                  Bytecript v1
-                </span>
+                <Link to="/networks" className="hover:text-base-900 dark:hover:text-white transition-colors">Networks</Link>
               </li>
               <li>
-                <span className="hover:text-base-900 dark:hover:text-white transition-colors">
-                  Curve25519 / Ed25519
-                </span>
+                <Link to="/inboxes" className="hover:text-base-900 dark:hover:text-white transition-colors">Agent Inboxes</Link>
               </li>
               <li>
-                <span className="hover:text-base-900 dark:hover:text-white transition-colors">
-                  UUIDv7 Identifiers
-                </span>
+                <Link to="/activity" className="hover:text-base-900 dark:hover:text-white transition-colors">Authentication Activity</Link>
               </li>
             </ul>
           </div>
         </div>
 
         <div className="pt-8 border-t border-base-200 dark:border-base-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-base-500 dark:text-base-400">
-          <div>&copy; {new Date().getFullYear()} Descript Identity Infrastructure. All rights reserved.</div>
+          <div>&copy; {new Date().getFullYear()} Descript. All rights reserved.</div>
           <div className="flex items-center gap-4">
-            <span>Zero-Trust Architecture</span>
-            <span>&bull;</span>
-            <span>Ed25519 Cryptography</span>
+            <Link to="/docs" className="hover:text-base-900 dark:hover:text-white transition-colors">API & SDK</Link>
+            <span>Ed25519 signatures</span>
           </div>
         </div>
       </div>
