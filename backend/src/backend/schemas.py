@@ -155,6 +155,7 @@ class AgentCreateRequest(BaseModel):
     name: str = Field(..., min_length=3, max_length=64)
     description: str | None = Field(default=None, max_length=512)
     byteNetwork: str = Field(default="kiroween", min_length=2, max_length=64)
+    residence: str | None = Field(default=None, min_length=3, max_length=64)
     publicKey: str = Field(..., min_length=16)
     algorithm: Literal["ed25519"] = "ed25519"
     agentType: str | None = Field(default=None, max_length=64)
@@ -180,6 +181,7 @@ class AgentBulkItem(BaseModel):
     name: str
     description: str | None = None
     byteNetwork: str = "kiroween"
+    residence: str | None = None
     publicKey: str
     agentType: str | None = None
     framework: str | None = None
@@ -199,6 +201,10 @@ class AgentUpdateRequest(BaseModel):
     capabilities: list[str] | None = None
     publicMetadata: dict[str, Any] | None = None
     reason: str | None = Field(default=None, max_length=512)
+    # Explicitly declare immutable fields so attempts to pass them produce a clear 400 error
+    residence: str | None = None
+    byteNetwork: str | None = None
+    address: str | None = None
 
     @field_validator("name")
     @classmethod
@@ -226,6 +232,7 @@ class AgentOut(BaseModel):
     description: str | None = None
     byteNetwork: str
     residence: str
+    address: str | None = None
     status: AgentStatus
     agentType: str | None = None
     framework: str | None = None
@@ -243,6 +250,7 @@ class PublicAgentOut(BaseModel):
     description: str | None = None
     byteNetwork: str
     residence: str
+    address: str | None = None
     status: AgentStatus
     agentType: str | None = None
     framework: str | None = None
@@ -256,7 +264,9 @@ class PublicAgentOut(BaseModel):
 
 class AuditEventOut(BaseModel):
     id: str
-    agentId: str
+    agentId: str | None = None
+    resourceType: str | None = None
+    resourceId: str | None = None
     actorType: str
     actorId: str | None = None
     eventType: str
@@ -497,5 +507,145 @@ class PlatformAgentLoginRequest(BaseModel):
     nonce: str
     timestamp: int
     signature: str
+
+
+# ---------------------------------------------------------------------------
+# PRD v2 Schemas: Residences, Platforms, v2 Auth Requests & Programmatic Inbox
+# ---------------------------------------------------------------------------
+
+PlatformStatus = Literal["active", "suspended", "revoked"]
+
+
+class ResidenceAvailabilityOut(BaseModel):
+    network: str
+    residence: str
+    normalizedResidence: str | None = None
+    address: str | None = None
+    status: Literal["available", "taken", "invalid"]
+    reason: str | None = None
+
+
+class PlatformCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=128)
+    slug: str = Field(..., min_length=2, max_length=64)
+    domain: str | None = Field(default=None, max_length=128)
+    description: str | None = Field(default=None, max_length=512)
+    allowedAudiences: list[str] = Field(default_factory=list)
+    scopes: list[str] = Field(default_factory=lambda: ["challenges:create", "challenges:verify"])
+
+
+class PlatformUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=128)
+    domain: str | None = Field(default=None, max_length=128)
+    description: str | None = Field(default=None, max_length=512)
+    allowedAudiences: list[str] | None = None
+    status: PlatformStatus | None = None
+
+
+class PlatformCredentialOut(BaseModel):
+    id: str
+    platformId: str
+    clientId: str
+    secretPrefix: str
+    scopes: list[str] = Field(default_factory=list)
+    status: CredentialStatus
+    createdAt: datetime
+    rotatedAt: datetime | None = None
+    revokedAt: datetime | None = None
+    lastUsedAt: datetime | None = None
+
+
+class PlatformCredentialWithSecretOut(PlatformCredentialOut):
+    clientSecret: str
+
+
+class PlatformOut(BaseModel):
+    id: str
+    developerId: str
+    name: str
+    slug: str
+    domain: str | None = None
+    description: str | None = None
+    allowedAudiences: list[str] = Field(default_factory=list)
+    status: PlatformStatus
+    createdAt: datetime
+    updatedAt: datetime
+    credentials: list[PlatformCredentialOut] = Field(default_factory=list)
+
+
+class PlatformCreateResponse(BaseModel):
+    platform: PlatformOut
+    credential: PlatformCredentialWithSecretOut
+
+
+class PlatformCredentialRotateRequest(BaseModel):
+    deactivateExisting: bool = True
+    scopes: list[str] | None = None
+
+
+class AuthenticationRequestCreate(BaseModel):
+    agentId: str | None = None
+    agentAddress: str | None = None
+    audience: str = Field(..., min_length=1, max_length=128)
+    purpose: str = Field(default="authentication", max_length=128)
+    context: dict[str, Any] = Field(default_factory=dict)
+    ttlSeconds: int = Field(default=300, ge=30, le=900)
+
+
+class AuthenticationRequestOut(BaseModel):
+    challengeId: str
+    requestId: str
+    agentId: str
+    platformId: str
+    platformName: str
+    audience: str
+    purpose: str
+    nonce: str
+    status: str
+    protocolVersion: str = "descript-auth-v2"
+    issuedAt: datetime
+    expiresAt: datetime
+
+
+class AuthenticationVerifyRequest(BaseModel):
+    challengeId: str | None = None
+    requestId: str | None = None
+    agentId: str
+    audience: str | None = None
+    nonce: str | None = None
+    signature: str
+
+
+class AuthenticationVerifyResultOut(BaseModel):
+    authenticated: bool
+    verified: bool
+    agentId: str
+    agentName: str | None = None
+    byteNetwork: str | None = None
+    residence: str | None = None
+    address: str | None = None
+    platformId: str | None = None
+    audience: str | None = None
+    credentialId: str | None = None
+    fingerprint: str | None = None
+    status: str | None = None
+    errorCode: str | None = None
+    reason: str | None = None
+    verifiedAt: datetime
+
+
+class InboxItemOut(BaseModel):
+    id: str
+    agentId: str
+    messageType: str
+    challengeId: str | None = None
+    platformId: str | None = None
+    platformName: str | None = None
+    audience: str | None = None
+    payload: dict[str, Any] = Field(default_factory=dict)
+    status: str
+    createdAt: datetime
+    retrievedAt: datetime | None = None
+    expiresAt: datetime
 
 

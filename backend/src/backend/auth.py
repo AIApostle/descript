@@ -1,19 +1,28 @@
 from __future__ import annotations
 
+import base64
+import binascii
+import hmac
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import jwt
-from fastapi import Depends, HTTPException, Security, status
+from fastapi import Depends, Header, HTTPException, Security, status
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from .config import get_settings
-from .crypto import hash_api_key
+from .crypto import (
+    CryptoValidationError,
+    hash_api_key,
+    parse_ed25519_public_key,
+    verify_ed25519_signature,
+)
 from .database import get_db
-from .models import ApiKey, User
+from .models import Agent, ApiKey, Platform, PlatformCredential, User
 
 bearer_scheme = HTTPBearer(auto_error=False)
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
@@ -24,6 +33,12 @@ class AuthActor:
     user: User
     actor_type: str  # "user" | "api_key"
     actor_id: str
+
+
+@dataclass
+class PlatformActor:
+    platform: Platform
+    credential: PlatformCredential
 
 
 def create_access_token(user_id: str, email: str) -> tuple[str, int]:
@@ -88,7 +103,7 @@ def decode_token(token: str, expected_type: str = "access") -> dict[str, Any]:
             )
             payload["_neon_auth"] = True
             return payload
-        except Exception:
+        except (jwt.PyJWKClientError, jwt.InvalidTokenError, OSError):
             pass
 
     raise HTTPException(
@@ -172,3 +187,164 @@ async def get_current_actor(
 
 async def get_current_user(actor: AuthActor = Depends(get_current_actor)) -> User:
     return actor.user
+
+
+def _parse_basic_platform_auth(auth_header: str | None) -> tuple[str | None, str | None]:
+    if not auth_header or not auth_header.lower().startswith("basic "):
+        return None, None
+    encoded = auth_header.split(" ", 1)[1].strip()
+    try:
+        decoded = base64.b64decode(encoded, validate=True).decode("utf-8")
+        if ":" not in decoded:
+            return None, None
+        cid, secret = decoded.split(":", 1)
+        return cid.strip(), secret.strip()
+    except (binascii.Error, UnicodeDecodeError, ValueError):
+        return None, None
+
+
+async def get_current_platform(
+    x_descript_platform_id: str | None = Header(default=None, alias="X-Descript-Platform-Id"),
+    x_descript_platform_secret: str | None = Header(default=None, alias="X-Descript-Platform-Secret"),
+    x_platform_client_id: str | None = Header(default=None, alias="X-Platform-Client-Id"),
+    x_platform_client_secret: str | None = Header(default=None, alias="X-Platform-Client-Secret"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    db: AsyncSession = Depends(get_db),
+) -> PlatformActor:
+    """Authenticate a relying platform backend via Basic auth or Descript platform headers."""
+    client_id = (x_descript_platform_id or x_platform_client_id or "").strip() or None
+    client_secret = (x_descript_platform_secret or x_platform_client_secret or "").strip() or None
+
+    if (client_id is None or client_secret is None) and authorization:
+        basic_id, basic_secret = _parse_basic_platform_auth(authorization)
+        client_id = client_id or basic_id
+        client_secret = client_secret or basic_secret
+
+    if not client_id or not client_secret:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={
+                "error": "PLATFORM_AUTH_REQUIRED",
+                "message": "Missing platform credentials (X-Descript-Platform-Id / X-Descript-Platform-Secret or HTTP Basic)",
+            },
+        )
+
+    stmt = (
+        select(PlatformCredential)
+        .where(PlatformCredential.client_id == client_id)
+        .options(selectinload(PlatformCredential.platform))
+    )
+    cred = (await db.execute(stmt)).scalar_one_or_none()
+    if cred is None or cred.status != "active" or cred.revoked_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"error": "INVALID_PLATFORM_CREDENTIALS", "message": "Platform credential is invalid or revoked"},
+        )
+
+    candidate_hash = hash_api_key(client_secret)
+    if not hmac.compare_digest(candidate_hash, cred.secret_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"error": "INVALID_PLATFORM_CREDENTIALS", "message": "Platform credential verification failed"},
+        )
+
+    platform = cred.platform
+    if platform is None or platform.status != "active":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"error": "PLATFORM_INACTIVE", "message": "Platform is suspended or revoked"},
+        )
+
+    cred.last_used_at = datetime.now(UTC)
+    await db.commit()
+    return PlatformActor(platform=platform, credential=cred)
+
+
+async def verify_agent_inbox_access(
+    agent_id: str,
+    *,
+    credentials: HTTPAuthorizationCredentials | None = Security(bearer_scheme),
+    x_api_key: str | None = Security(api_key_header),
+    x_descript_agent_id: str | None = Header(default=None, alias="X-Descript-Agent-Id"),
+    x_descript_timestamp: str | None = Header(default=None, alias="X-Descript-Timestamp"),
+    x_descript_signature: str | None = Header(default=None, alias="X-Descript-Signature"),
+    db: AsyncSession = Depends(get_db),
+) -> Agent:
+    """Authorize access to a specific agent's programmatic Inbox.
+
+    Permits EITHER:
+    1. Agent-signed request headers (X-Descript-Agent-Id, X-Descript-Timestamp, X-Descript-Signature
+       signing ``descript-inbox-v1:{agent_id}:{timestamp}``).
+    2. Authenticated controller/developer owning ``agent_id``.
+    Platform credentials cannot read any agent's Inbox.
+    """
+    agent = (
+        await db.execute(
+            select(Agent).where(Agent.id == agent_id).options(selectinload(Agent.credentials))
+        )
+    ).scalar_one_or_none()
+
+    # Path 1: Agent-bound cryptographic signature headers
+    if x_descript_agent_id or x_descript_signature or x_descript_timestamp:
+        if not (x_descript_agent_id and x_descript_signature and x_descript_timestamp):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={"error": "INBOX_AUTH_INCOMPLETE", "message": "Missing agent inbox signature headers"},
+            )
+        if x_descript_agent_id != agent_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"error": "AGENT_MISMATCH", "message": "Agent cannot access another agent's Inbox"},
+            )
+        try:
+            ts = int(x_descript_timestamp)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={"error": "INVALID_TIMESTAMP", "message": "Invalid X-Descript-Timestamp"},
+            ) from exc
+
+        now = datetime.now(UTC)
+        if abs(int(now.timestamp()) - ts) > 120:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={"error": "TIMESTAMP_EXPIRED", "message": "Inbox request signature expired"},
+            )
+        if agent is None or agent.status != "active":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"error": "AGENT_INACTIVE", "message": "Agent not found or inactive"},
+            )
+
+        canonical = f"descript-inbox-v1:{agent.id}:{ts}".encode()
+        matched = False
+        for cred in agent.credentials:
+            if cred.status != "active":
+                continue
+            if cred.expires_at is not None:
+                exp = cred.expires_at if cred.expires_at.tzinfo else cred.expires_at.replace(tzinfo=UTC)
+                if exp < now:
+                    continue
+            try:
+                raw_pub = parse_ed25519_public_key(cred.public_key)
+                if verify_ed25519_signature(raw_pub, canonical, x_descript_signature):
+                    matched = True
+                    break
+            except (CryptoValidationError, ValueError):
+                continue
+
+        if not matched:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={"error": "INVALID_SIGNATURE", "message": "Invalid agent inbox signature"},
+            )
+        return agent
+
+    # Path 2: Controller/developer ownership authentication (JWT or dsc_ API key)
+    actor = await get_current_actor(credentials=credentials, x_api_key=x_api_key, db=db)
+    if agent is None or agent.owner_id != actor.user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"error": "INBOX_FORBIDDEN", "message": "Not authorized to read this agent's Inbox"},
+        )
+    return agent

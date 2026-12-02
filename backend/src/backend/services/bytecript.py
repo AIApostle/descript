@@ -11,7 +11,7 @@ from ..crypto import (
     public_key_to_pem,
     sign_bytecript_payload,
 )
-from ..models import Agent, AuditEvent, Credential, User
+from ..models import Agent, AuditEvent, Credential, Platform, PlatformCredential, User
 from ..schemas import (
     AgentOut,
     AuditEventOut,
@@ -19,6 +19,8 @@ from ..schemas import (
     BytecriptOut,
     CredentialOut,
     IssuerInfoOut,
+    PlatformCredentialOut,
+    PlatformOut,
     PublicAgentOut,
     UserOut,
 )
@@ -135,6 +137,7 @@ def serialize_agent(agent: Agent, owner: User | None = None, include_bytecript: 
         description=agent.description,
         byteNetwork=agent.byte_network,
         residence=agent.residence,
+        address=agent.address,
         status=agent.status,  # type: ignore[arg-type]
         agentType=agent.agent_type,
         framework=agent.framework,
@@ -155,6 +158,7 @@ def serialize_public_agent(agent: Agent, owner: User | None = None) -> PublicAge
         description=agent.description,
         byteNetwork=agent.byte_network,
         residence=agent.residence,
+        address=agent.address,
         status=agent.status,  # type: ignore[arg-type]
         agentType=agent.agent_type,
         framework=agent.framework,
@@ -171,10 +175,43 @@ def serialize_audit_event(evt: AuditEvent) -> AuditEventOut:
     return AuditEventOut(
         id=evt.id,
         agentId=evt.agent_id,
+        resourceType=evt.resource_type,
+        resourceId=evt.resource_id,
         actorType=evt.actor_type,
         actorId=evt.actor_id,
         eventType=evt.event_type,
         summary=evt.summary,
         metadata=evt.event_metadata or {},
         createdAt=evt.created_at,
+    )
+
+
+def serialize_platform_credential(cred: PlatformCredential) -> PlatformCredentialOut:
+    return PlatformCredentialOut(
+        id=cred.id,
+        platformId=cred.platform_id,
+        clientId=cred.client_id,
+        secretPrefix=cred.secret_prefix,
+        scopes=cred.scopes or [],
+        status=cred.status,  # type: ignore[arg-type]
+        createdAt=cred.created_at,
+        rotatedAt=cred.rotated_at,
+        revokedAt=cred.revoked_at,
+        lastUsedAt=cred.last_used_at,
+    )
+
+
+def serialize_platform(platform: Platform) -> PlatformOut:
+    return PlatformOut(
+        id=platform.id,
+        developerId=platform.owner_id,
+        name=platform.name,
+        slug=platform.slug,
+        domain=platform.domain,
+        description=platform.description,
+        allowedAudiences=platform.allowed_audiences or [],
+        status=platform.status,  # type: ignore[arg-type]
+        createdAt=platform.created_at,
+        updatedAt=platform.updated_at,
+        credentials=[serialize_platform_credential(c) for c in (platform.credentials or [])],
     )

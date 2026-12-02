@@ -1,19 +1,35 @@
 from __future__ import annotations
 
 import time
+import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from .auth import get_current_user
 from .config import get_settings
 from .database import get_session_factory, init_db
-from .routers import agents, api_keys, auth, messages, networks, netprints, platform_auth, verify
-from .schemas import HealthOut
+from .models import User
+from .routers import (
+    agents,
+    api_keys,
+    auth,
+    authentication,
+    inbox,
+    messages,
+    netprints,
+    networks,
+    platform_auth,
+    platforms,
+    verify,
+)
+from .schemas import HealthOut, UserOut
+from .services.bytecript import serialize_user
 
 
 @asynccontextmanager
@@ -31,10 +47,12 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    # Security Headers Middleware
+    # Security Headers & Request-ID Propagation Middleware
     @app.middleware("http")
     async def add_security_headers(request, call_next):
+        req_id = request.headers.get("x-request-id") or f"req_{uuid.uuid4().hex[:16]}"
         response = await call_next(request)
+        response.headers["X-Request-ID"] = req_id
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["X-XSS-Protection"] = "1; mode=block"
@@ -64,14 +82,20 @@ def create_app() -> FastAPI:
             "Content-Type",
             "Authorization",
             "Accept",
+            "X-API-Key",
+            "X-Request-ID",
+            "Idempotency-Key",
             "X-Descript-Agent-Id",
             "X-Descript-Signature",
             "X-Descript-Timestamp",
             "X-Descript-Challenge",
+            "X-Descript-Platform-Id",
+            "X-Descript-Platform-Secret",
         ],
         expose_headers=[
             "WWW-Authenticate",
             "X-Descript-Challenge",
+            "X-Request-ID",
         ],
         max_age=600,
     )
@@ -119,10 +143,17 @@ def create_app() -> FastAPI:
         status_code = 200 if db_connected else 503
         return JSONResponse(status_code=status_code, content=payload.model_dump(mode="json"))
 
+    @app.get(f"{settings.api_prefix}/me", response_model=UserOut, tags=["Authentication"], summary="Current developer")
+    async def current_developer_me(current_user: User = Depends(get_current_user)) -> UserOut:
+        return serialize_user(current_user)
+
     app.include_router(auth.router, prefix=settings.api_prefix)
     app.include_router(auth.router)  # Fallback for unversioned /auth/signup & /auth/login
     app.include_router(networks.router, prefix=settings.api_prefix)
     app.include_router(agents.router, prefix=settings.api_prefix)
+    app.include_router(platforms.router, prefix=settings.api_prefix)
+    app.include_router(authentication.router, prefix=settings.api_prefix)
+    app.include_router(inbox.router, prefix=settings.api_prefix)
     app.include_router(verify.router, prefix=settings.api_prefix)
     app.include_router(api_keys.router, prefix=settings.api_prefix)
     app.include_router(platform_auth.router, prefix=settings.api_prefix)

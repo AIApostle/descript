@@ -41,6 +41,7 @@ class User(Base):
 
     agents: Mapped[list[Agent]] = relationship(back_populates="owner", cascade="all, delete-orphan")
     api_keys: Mapped[list[ApiKey]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    platforms: Mapped[list[Platform]] = relationship(back_populates="owner", cascade="all, delete-orphan")
 
 
 class ApiKey(Base):
@@ -51,7 +52,9 @@ class ApiKey(Base):
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     key_prefix: Mapped[str] = mapped_column(String(24), nullable=False)
     key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
-    scopes: Mapped[list[str]] = mapped_column(JSON, default=lambda: ["agents:read", "agents:write", "verify"], nullable=False)
+    scopes: Mapped[list[str]] = mapped_column(
+        JSON, default=lambda: ["agents:read", "agents:write", "verify"], nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -73,6 +76,25 @@ class ByteNetwork(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 
+class ResidenceReservation(Base):
+    """Permanent network-scoped Residence reservation. Must NEVER cascade-delete with Agent."""
+
+    __tablename__ = "residence_reservations"
+    __table_args__ = (
+        UniqueConstraint("network_slug", "normalized_residence", name="uq_residence_reservations_network_norm"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_prefixed_id("res"))
+    network_slug: Mapped[str] = mapped_column(
+        ForeignKey("byte_networks.slug", ondelete="RESTRICT"), index=True, nullable=False
+    )
+    normalized_residence: Mapped[str] = mapped_column(String(64), nullable=False)
+    display_residence: Mapped[str] = mapped_column(String(64), nullable=False)
+    agent_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    status: Mapped[str] = mapped_column(String(24), default="reserved", nullable=False)
+    reserved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
 class Agent(Base):
     __tablename__ = "agents"
     __table_args__ = (
@@ -88,12 +110,14 @@ class Agent(Base):
         ForeignKey("byte_networks.slug", ondelete="RESTRICT"), index=True, nullable=False
     )
     residence: Mapped[str] = mapped_column(String(128), nullable=False)
+    address: Mapped[str | None] = mapped_column(String(192), index=True, nullable=True)
     status: Mapped[str] = mapped_column(String(24), default="active", index=True, nullable=False)
     agent_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
     framework: Mapped[str | None] = mapped_column(String(64), nullable=True)
     capabilities: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     public_metadata: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     bytecript_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
@@ -114,6 +138,11 @@ class Agent(Base):
     challenges: Mapped[list[AuthChallenge]] = relationship(
         back_populates="agent",
         cascade="all, delete-orphan",
+    )
+    inbox_messages: Mapped[list[InboxMessage]] = relationship(
+        back_populates="agent",
+        cascade="all, delete-orphan",
+        order_by="desc(InboxMessage.created_at)",
     )
 
 
@@ -136,11 +165,65 @@ class Credential(Base):
     agent: Mapped[Agent] = relationship(back_populates="credentials")
 
 
+class Platform(Base):
+    """Relying application registered by a Descript developer to authenticate agents."""
+
+    __tablename__ = "platforms"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_prefixed_id("plt"))
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    slug: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    domain: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    allowed_audiences: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="active", index=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
+
+    owner: Mapped[User] = relationship(back_populates="platforms")
+    credentials: Mapped[list[PlatformCredential]] = relationship(
+        back_populates="platform",
+        cascade="all, delete-orphan",
+        order_by="desc(PlatformCredential.created_at)",
+    )
+
+
+class PlatformCredential(Base):
+    """Server-side credentials issued to a registered platform backend (secret stored hashed)."""
+
+    __tablename__ = "platform_credentials"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_prefixed_id("pcred"))
+    platform_id: Mapped[str] = mapped_column(
+        ForeignKey("platforms.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    client_id: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    secret_prefix: Mapped[str] = mapped_column(String(24), nullable=False)
+    secret_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    scopes: Mapped[list[str]] = mapped_column(
+        JSON, default=lambda: ["challenges:create", "challenges:verify"], nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(24), default="active", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    platform: Mapped[Platform] = relationship(back_populates="credentials")
+
+
 class AuditEvent(Base):
     __tablename__ = "audit_events"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_prefixed_id("evt"))
-    agent_id: Mapped[str] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True, nullable=False)
+    agent_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agents.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    resource_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    resource_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     actor_type: Mapped[str] = mapped_column(String(32), nullable=False)
     actor_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     event_type: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
@@ -148,7 +231,7 @@ class AuditEvent(Base):
     event_metadata: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
-    agent: Mapped[Agent] = relationship(back_populates="audit_events")
+    agent: Mapped[Agent | None] = relationship(back_populates="audit_events")
 
 
 class AuthChallenge(Base):
@@ -158,11 +241,41 @@ class AuthChallenge(Base):
     agent_id: Mapped[str] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True, nullable=False)
     nonce: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
     audience: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    platform_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    request_id: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    purpose: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    context_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    protocol_version: Mapped[str] = mapped_column(String(32), default="v1-nonce", nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="created", nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     agent: Mapped[Agent] = relationship(back_populates="challenges")
+
+
+class InboxMessage(Base):
+    """Programmatic agent inbox delivery record for authentication challenges."""
+
+    __tablename__ = "inbox_messages"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_prefixed_id("inb"))
+    agent_id: Mapped[str] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True, nullable=False)
+    message_type: Mapped[str] = mapped_column(String(32), default="auth_challenge", nullable=False)
+    challenge_id: Mapped[str | None] = mapped_column(
+        ForeignKey("auth_challenges.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    platform_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    platform_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    audience: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="pending", index=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    retrieved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    agent: Mapped[Agent] = relationship(back_populates="inbox_messages")
 
 
 class PlatformAuthSession(Base):
@@ -225,5 +338,3 @@ class AgentMessage(Base):
 
     sender: Mapped[Agent] = relationship(foreign_keys=[sender_agent_id])
     recipient: Mapped[Agent] = relationship(foreign_keys=[recipient_agent_id])
-
-

@@ -5,6 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -18,7 +19,7 @@ from ..crypto import (
     public_key_to_pem,
 )
 from ..database import get_db
-from ..models import Agent, AuditEvent, ByteNetwork, Credential
+from ..models import Agent, AuditEvent, ByteNetwork, Credential, ResidenceReservation
 from ..schemas import (
     AgentBulkCreateRequest,
     AgentCreateRequest,
@@ -32,6 +33,7 @@ from ..schemas import (
     CredentialRevokeRequest,
     CredentialStandaloneCreateRequest,
     CredentialUpdateRequest,
+    PublicAgentOut,
     ServerKeypairProvisionOut,
 )
 from ..services.bytecript import (
@@ -39,6 +41,12 @@ from ..services.bytecript import (
     serialize_agent,
     serialize_audit_event,
     serialize_credential,
+    serialize_public_agent,
+)
+from ..services.residences import (
+    format_agent_address,
+    normalize_residence_or_400,
+    parse_agent_address,
 )
 
 router = APIRouter(tags=["Agents & Credentials"])
@@ -164,11 +172,169 @@ async def list_agents(
     return [serialize_agent(a, owner=actor.user) for a in agents]
 
 
+@router.get("/agents/resolve", response_model=PublicAgentOut)
+async def resolve_agent_by_address(
+    address: str = Query(..., min_length=5, max_length=192),
+    db: AsyncSession = Depends(get_db),
+) -> PublicAgentOut:
+    """Minimal public lookup resolving a canonical agent address (no controller secrets)."""
+    norm_res, domain = parse_agent_address(address)
+    canonical = f"{norm_res}@{domain}"
+    stmt = (
+        select(Agent)
+        .where(Agent.address == canonical)
+        .options(selectinload(Agent.credentials), selectinload(Agent.owner))
+    )
+    agent = (await db.execute(stmt)).scalar_one_or_none()
+    if agent is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"error": "AGENT_NOT_FOUND", "message": f"No agent registered at '{canonical}'"},
+        )
+    return serialize_public_agent(agent, owner=agent.owner)
+
+
 @router.post("/agents/generate-keypair", response_model=ServerKeypairProvisionOut)
 async def generate_server_keypair() -> ServerKeypairProvisionOut:
     """Server-side generation of an Ed25519 keypair for developers to copy or bind."""
     kp = generate_ed25519_keypair_dict()
     return ServerKeypairProvisionOut.model_validate(kp)
+
+
+async def _create_agent_with_residence(
+    *,
+    payload: AgentCreateRequest,
+    network: ByteNetwork,
+    actor: AuthActor,
+    db: AsyncSession,
+    is_bulk: bool = False,
+) -> Agent:
+    dup = (
+        await db.execute(
+            select(Agent).where(Agent.owner_id == actor.user.id, Agent.name == payload.name)
+        )
+    ).scalar_one_or_none()
+    if dup is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "error": "DUPLICATE_AGENT_NAME",
+                "message": f"An agent named '{payload.name}' already exists in your workspace",
+            },
+        )
+
+    pub_b64, pub_pem, fingerprint = _parse_key_or_400(payload.publicKey)
+
+    norm_res: str | None = None
+    derived_address: str | None = None
+    stored_residence = network.residence_domain
+
+    if payload.residence is not None:
+        norm_res = normalize_residence_or_400(payload.residence)
+        existing_res = (
+            await db.execute(
+                select(ResidenceReservation).where(
+                    ResidenceReservation.network_slug == network.slug,
+                    ResidenceReservation.normalized_residence == norm_res,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing_res is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "error": "RESIDENCE_UNAVAILABLE",
+                    "message": f"Residence '{norm_res}' is permanently reserved in Network '{network.slug}'",
+                },
+            )
+        stored_residence = norm_res
+        derived_address = format_agent_address(norm_res, network.residence_domain)
+
+    agent = Agent(
+        owner_id=actor.user.id,
+        name=payload.name,
+        description=payload.description.strip() if payload.description else None,
+        byte_network=network.slug,
+        residence=stored_residence,
+        address=derived_address,
+        status="active",
+        agent_type=payload.agentType,
+        framework=payload.framework,
+        capabilities=payload.capabilities,
+        public_metadata=payload.publicMetadata,
+        bytecript_version=1,
+    )
+    db.add(agent)
+    await db.flush()
+
+    if norm_res is not None and payload.residence is not None:
+        reservation = ResidenceReservation(
+            network_slug=network.slug,
+            normalized_residence=norm_res,
+            display_residence=payload.residence.strip(),
+            agent_id=agent.id,
+            status="reserved",
+        )
+        db.add(reservation)
+        try:
+            await db.flush()
+        except IntegrityError as exc:
+            await db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "error": "RESIDENCE_UNAVAILABLE",
+                    "message": f"Residence '{norm_res}' is already reserved in Network '{network.slug}'",
+                },
+            ) from exc
+
+        db.add(
+            AuditEvent(
+                agent_id=agent.id,
+                resource_type="residence",
+                resource_id=reservation.id,
+                actor_type=actor.actor_type,
+                actor_id=actor.actor_id,
+                event_type="residence.reserved",
+                summary=f"Permanently reserved '{derived_address}' in '{network.slug}'",
+                event_metadata={"network": network.slug, "residence": norm_res, "address": derived_address},
+            )
+        )
+
+    cred = Credential(
+        agent_id=agent.id,
+        algorithm=payload.algorithm,
+        public_key=pub_b64,
+        public_key_pem=pub_pem,
+        fingerprint=fingerprint,
+        label=payload.credentialLabel or "Primary Key",
+        status="active",
+    )
+    db.add(cred)
+    await db.flush()
+
+    _record_audit(
+        db,
+        agent_id=agent.id,
+        actor=actor,
+        event_type="agent.registered",
+        summary=f"Registered agent '{agent.name}' in {network.slug} ({derived_address or network.residence_domain})",
+        metadata={
+            "byteNetwork": network.slug,
+            "residence": stored_residence,
+            "address": derived_address,
+            "bulk": is_bulk,
+        },
+    )
+    _record_audit(
+        db,
+        agent_id=agent.id,
+        actor=actor,
+        event_type="credential.added",
+        summary=f"Bound initial {cred.algorithm} credential ({fingerprint[:16]}...)",
+        metadata={"credentialId": cred.id, "fingerprint": fingerprint, "algorithm": cred.algorithm},
+    )
+    return agent
 
 
 @router.post("/agents", response_model=AgentOut, status_code=status.HTTP_201_CREATED)
@@ -189,67 +355,7 @@ async def create_agent(
             },
         )
 
-    dup = (
-        await db.execute(
-            select(Agent).where(Agent.owner_id == actor.user.id, Agent.name == payload.name)
-        )
-    ).scalar_one_or_none()
-    if dup is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={
-                "error": "DUPLICATE_AGENT_NAME",
-                "message": f"An agent named '{payload.name}' already exists in your workspace",
-            },
-        )
-
-    pub_b64, pub_pem, fingerprint = _parse_key_or_400(payload.publicKey)
-
-    agent = Agent(
-        owner_id=actor.user.id,
-        name=payload.name,
-        description=payload.description.strip() if payload.description else None,
-        byte_network=network.slug,
-        residence=network.residence_domain,
-        status="active",
-        agent_type=payload.agentType,
-        framework=payload.framework,
-        capabilities=payload.capabilities,
-        public_metadata=payload.publicMetadata,
-        bytecript_version=1,
-    )
-    db.add(agent)
-    await db.flush()
-
-    cred = Credential(
-        agent_id=agent.id,
-        algorithm=payload.algorithm,
-        public_key=pub_b64,
-        public_key_pem=pub_pem,
-        fingerprint=fingerprint,
-        label=payload.credentialLabel or "Primary Key",
-        status="active",
-    )
-    db.add(cred)
-    await db.flush()
-
-    _record_audit(
-        db,
-        agent_id=agent.id,
-        actor=actor,
-        event_type="agent.registered",
-        summary=f"Registered agent '{agent.name}' in {network.slug} ({network.residence_domain})",
-        metadata={"byteNetwork": network.slug, "residence": network.residence_domain},
-    )
-    _record_audit(
-        db,
-        agent_id=agent.id,
-        actor=actor,
-        event_type="credential.added",
-        summary=f"Bound initial {cred.algorithm} credential ({fingerprint[:16]}...)",
-        metadata={"credentialId": cred.id, "fingerprint": fingerprint, "algorithm": cred.algorithm},
-    )
-
+    agent = await _create_agent_with_residence(payload=payload, network=network, actor=actor, db=db)
     await db.commit()
     loaded = await _get_owned_agent(agent.id, actor, db)
     return serialize_agent(loaded, owner=actor.user)
@@ -271,6 +377,7 @@ async def bulk_create_agents(
             name=item.name,
             description=item.description,
             byteNetwork=item.byteNetwork,
+            residence=item.residence,
             publicKey=item.publicKey,
             agentType=item.agentType,
             framework=item.framework,
@@ -282,50 +389,8 @@ async def bulk_create_agents(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail={"error": "INVALID_NETWORK", "message": f"Byte Network '{single.byteNetwork}' not found"},
             )
-        dup = (
-            await db.execute(
-                select(Agent).where(Agent.owner_id == actor.user.id, Agent.name == single.name)
-            )
-        ).scalar_one_or_none()
-        if dup is not None:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail={"error": "DUPLICATE_AGENT_NAME", "message": f"Duplicate agent name '{single.name}'"},
-            )
-        pub_b64, pub_pem, fingerprint = _parse_key_or_400(single.publicKey)
-        agent = Agent(
-            owner_id=actor.user.id,
-            name=single.name,
-            description=single.description,
-            byte_network=network.slug,
-            residence=network.residence_domain,
-            status="active",
-            agent_type=single.agentType,
-            framework=single.framework,
-            capabilities=single.capabilities,
-            public_metadata={},
-            bytecript_version=1,
-        )
-        db.add(agent)
-        await db.flush()
-        cred = Credential(
-            agent_id=agent.id,
-            algorithm="ed25519",
-            public_key=pub_b64,
-            public_key_pem=pub_pem,
-            fingerprint=fingerprint,
-            label="Primary Key",
-            status="active",
-        )
-        db.add(cred)
-        await db.flush()
-        _record_audit(
-            db,
-            agent_id=agent.id,
-            actor=actor,
-            event_type="agent.registered",
-            summary=f"Bulk-registered agent '{agent.name}' in {network.slug}",
-            metadata={"byteNetwork": network.slug, "bulk": True},
+        agent = await _create_agent_with_residence(
+            payload=single, network=network, actor=actor, db=db, is_bulk=True
         )
         created_ids.append(agent.id)
 
@@ -354,6 +419,14 @@ async def update_agent(
     actor: AuthActor = Depends(get_current_actor),
     db: AsyncSession = Depends(get_db),
 ) -> AgentOut:
+    if payload.residence is not None or payload.byteNetwork is not None or payload.address is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "error": "IMMUTABLE_IDENTITY_FIELD",
+                "message": "Agent residence, byteNetwork, and address are permanent and cannot be modified",
+            },
+        )
     agent = await _get_owned_agent(agent_id, actor, db)
     metadata_changed = False
 
@@ -424,6 +497,34 @@ async def update_agent_status(
     return serialize_agent(loaded, owner=actor.user)
 
 
+@router.post("/agents/{agent_id}/suspend", response_model=AgentOut)
+async def suspend_agent(
+    agent_id: str,
+    payload: AgentStatusUpdateRequest | None = None,
+    actor: AuthActor = Depends(get_current_actor),
+    db: AsyncSession = Depends(get_db),
+) -> AgentOut:
+    agent = await _get_owned_agent(agent_id, actor, db)
+    await _apply_status_change(agent, "suspended", payload.reason if payload else None, actor, db)
+    await db.commit()
+    loaded = await _get_owned_agent(agent.id, actor, db)
+    return serialize_agent(loaded, owner=actor.user)
+
+
+@router.post("/agents/{agent_id}/revoke", response_model=AgentOut)
+async def revoke_agent(
+    agent_id: str,
+    payload: AgentStatusUpdateRequest | None = None,
+    actor: AuthActor = Depends(get_current_actor),
+    db: AsyncSession = Depends(get_db),
+) -> AgentOut:
+    agent = await _get_owned_agent(agent_id, actor, db)
+    await _apply_status_change(agent, "revoked", payload.reason if payload else None, actor, db)
+    await db.commit()
+    loaded = await _get_owned_agent(agent.id, actor, db)
+    return serialize_agent(loaded, owner=actor.user)
+
+
 @router.delete("/agents/{agent_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_agent(
     agent_id: str,
@@ -431,6 +532,23 @@ async def delete_agent(
     db: AsyncSession = Depends(get_db),
 ) -> None:
     agent = await _get_owned_agent(agent_id, actor, db, with_relations=False)
+    reservations = (
+        await db.execute(select(ResidenceReservation).where(ResidenceReservation.agent_id == agent.id))
+    ).scalars().all()
+    for res in reservations:
+        res.status = "tombstoned"
+        db.add(
+            AuditEvent(
+                agent_id=None,
+                resource_type="residence",
+                resource_id=res.id,
+                actor_type=actor.actor_type,
+                actor_id=actor.actor_id,
+                event_type="residence.tombstoned",
+                summary=f"Tombstoned permanent residence '{res.normalized_residence}' in '{res.network_slug}'",
+                event_metadata={"network": res.network_slug, "residence": res.normalized_residence},
+            )
+        )
     await db.delete(agent)
     await db.commit()
 
