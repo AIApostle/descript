@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..auth import AuthActor, get_current_actor
+from ..auth import AuthActor, require_developer_session
 from ..crypto import hash_api_key
 from ..database import get_db
 from ..models import ApiKey
@@ -31,7 +31,7 @@ def _serialize_api_key(key: ApiKey) -> ApiKeyOut:
 
 @router.get("", response_model=list[ApiKeyOut])
 async def list_api_keys(
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_developer_session),
     db: AsyncSession = Depends(get_db),
 ) -> list[ApiKeyOut]:
     rows = (
@@ -45,7 +45,7 @@ async def list_api_keys(
 @router.post("", response_model=ApiKeyCreateResponse, status_code=status.HTTP_201_CREATED)
 async def create_api_key(
     payload: ApiKeyCreateRequest,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_developer_session),
     db: AsyncSession = Depends(get_db),
 ) -> ApiKeyCreateResponse:
     raw_secret = f"dsc_live_{secrets.token_urlsafe(32)}"
@@ -77,7 +77,7 @@ async def create_api_key(
 @router.delete("/{key_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def revoke_api_key(
     key_id: str,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_developer_session),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     record = (

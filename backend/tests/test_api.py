@@ -97,6 +97,98 @@ async def test_health_endpoints(client: AsyncClient):
         assert "timestamp" in body
 
 
+async def test_api_key_scopes_and_owner_isolation(client: AsyncClient):
+    owner = await client.post(
+        "/api/v1/auth/signup",
+        json={"email": "scope-owner@example.com", "password": "StrongPassword123!", "name": "Owner"},
+    )
+    other = await client.post(
+        "/api/v1/auth/signup",
+        json={"email": "scope-other@example.com", "password": "StrongPassword123!", "name": "Other"},
+    )
+    owner_headers = {"Authorization": f"Bearer {owner.json()['token']}"}
+    other_headers = {"Authorization": f"Bearer {other.json()['token']}"}
+
+    for scopes in ([], ["unknown:scope"]):
+        invalid = await client.post(
+            "/api/v1/api-keys", headers=owner_headers, json={"name": "Invalid Scope", "scopes": scopes}
+        )
+        assert invalid.status_code == 422
+
+    read_key = await client.post(
+        "/api/v1/api-keys",
+        headers=owner_headers,
+        json={"name": "Read only", "scopes": ["agents:read"]},
+    )
+    read_secret = read_key.json()["secret"]
+    read_headers = {"X-API-Key": read_secret}
+    assert (await client.get("/api/v1/agents", headers=read_headers)).status_code == 200
+    assert (await client.get("/api/v1/agents", headers=other_headers)).json() == []
+
+    _, other_public_key, _, _ = _make_ed25519_pair()
+    other_agent = await client.post(
+        "/api/v1/agents",
+        headers=other_headers,
+        json={
+            "name": "Other Agent",
+            "byteNetwork": "kiroween",
+            "residence": "other-agent",
+            "publicKey": other_public_key,
+        },
+    )
+    assert other_agent.status_code == 201
+    assert (
+        await client.get(f"/api/v1/agents/{other_agent.json()['id']}", headers=read_headers)
+    ).status_code == 404
+
+    _, public_key, _, _ = _make_ed25519_pair()
+    create_body = {
+        "name": "Scoped Agent",
+        "byteNetwork": "kiroween",
+        "residence": "scoped-agent",
+        "publicKey": public_key,
+    }
+    denied_write = await client.post("/api/v1/agents", headers=read_headers, json=create_body)
+    assert denied_write.status_code == 403
+    assert denied_write.json()["detail"]["error"] == "API_KEY_SCOPE_REQUIRED"
+
+    write_key = await client.post(
+        "/api/v1/api-keys",
+        headers=owner_headers,
+        json={"name": "Write only", "scopes": ["agents:write"]},
+    )
+    write_headers = {"X-API-Key": write_key.json()["secret"]}
+    created = await client.post("/api/v1/agents", headers=write_headers, json=create_body)
+    assert created.status_code == 201, created.text
+    assert (await client.get("/api/v1/agents", headers=write_headers)).status_code == 403
+    bytecript = await client.get(f"/api/v1/agents/{created.json()['id']}/bytecript", headers=owner_headers)
+    denied_verify = await client.post(
+        "/api/v1/verify/bytecript", headers=read_headers, json={"bytecript": bytecript.json()}
+    )
+    assert denied_verify.status_code == 403
+
+    verify_key = await client.post(
+        "/api/v1/api-keys",
+        headers=owner_headers,
+        json={"name": "Verify only", "scopes": ["verify"]},
+    )
+    allowed_verify = await client.post(
+        "/api/v1/verify/bytecript",
+        headers={"X-API-Key": verify_key.json()["secret"]},
+        json={"bytecript": bytecript.json()},
+    )
+    assert allowed_verify.status_code == 200
+    assert allowed_verify.json()["verified"] is True
+
+    assert (await client.get("/api/v1/platforms", headers=read_headers)).status_code == 403
+    assert (await client.get("/api/v1/api-keys", headers=read_headers)).status_code == 403
+    assert (await client.get("/api/v1/agents", headers={"X-API-Key": "dsc_live_invalid"})).status_code == 401
+
+    revoked = await client.delete(f"/api/v1/api-keys/{read_key.json()['id']}", headers=owner_headers)
+    assert revoked.status_code == 204
+    assert (await client.get("/api/v1/agents", headers=read_headers)).status_code == 401
+
+
 async def test_full_agent_lifecycle_and_verification(client: AsyncClient):
     # 1. Signup and login
     signup_resp = await client.post(

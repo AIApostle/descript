@@ -301,6 +301,18 @@ class ApiKeyCreateRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=128)
     scopes: list[str] = Field(default_factory=lambda: ["agents:read", "agents:write", "verify"])
 
+    @field_validator("scopes")
+    @classmethod
+    def validate_scopes(cls, value: list[str]) -> list[str]:
+        supported = {"agents:read", "agents:write", "verify"}
+        cleaned = list(dict.fromkeys(scope.strip() for scope in value if scope.strip()))
+        if not cleaned:
+            raise ValueError("At least one API key scope is required")
+        unsupported = sorted(set(cleaned) - supported)
+        if unsupported:
+            raise ValueError(f"Unsupported API key scope(s): {', '.join(unsupported)}")
+        return cleaned
+
 
 class ApiKeyOut(BaseModel):
     id: str

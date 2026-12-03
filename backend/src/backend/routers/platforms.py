@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..auth import AuthActor, get_current_actor
+from ..auth import AuthActor, require_developer_session
 from ..crypto import hash_api_key
 from ..database import get_db
 from ..models import AuditEvent, Platform, PlatformCredential
@@ -89,7 +89,7 @@ def _mint_platform_credential(
 
 @router.get("", response_model=list[PlatformOut])
 async def list_platforms(
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_developer_session),
     db: AsyncSession = Depends(get_db),
 ) -> list[PlatformOut]:
     rows = (
@@ -111,7 +111,7 @@ async def list_platforms(
 )
 async def create_platform(
     payload: PlatformCreateRequest,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_developer_session),
     db: AsyncSession = Depends(get_db),
 ) -> PlatformCreateResponse:
     slug = _normalize_platform_slug(payload.slug)
@@ -176,7 +176,7 @@ async def create_platform(
 @router.get("/{platform_id}", response_model=PlatformOut)
 async def get_platform(
     platform_id: str,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_developer_session),
     db: AsyncSession = Depends(get_db),
 ) -> PlatformOut:
     platform = await _get_owned_platform(platform_id, actor, db)
@@ -187,7 +187,7 @@ async def get_platform(
 async def update_platform(
     platform_id: str,
     payload: PlatformUpdateRequest,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_developer_session),
     db: AsyncSession = Depends(get_db),
 ) -> PlatformOut:
     platform = await _get_owned_platform(platform_id, actor, db)
@@ -228,7 +228,7 @@ async def update_platform(
 @router.get("/{platform_id}/credentials", response_model=list[PlatformCredentialOut])
 async def list_platform_credentials(
     platform_id: str,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_developer_session),
     db: AsyncSession = Depends(get_db),
 ) -> list[PlatformCredentialOut]:
     platform = await _get_owned_platform(platform_id, actor, db)
@@ -243,7 +243,7 @@ async def list_platform_credentials(
 async def rotate_platform_credential(
     platform_id: str,
     payload: PlatformCredentialRotateRequest | None = None,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_developer_session),
     db: AsyncSession = Depends(get_db),
 ) -> PlatformCredentialWithSecretOut:
     platform = await _get_owned_platform(platform_id, actor, db)
@@ -295,7 +295,7 @@ async def revoke_platform_credential(
     platform_id: str,
     cred_id: str,
     payload: CredentialRevokeRequest | None = None,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_developer_session),
     db: AsyncSession = Depends(get_db),
 ) -> PlatformCredentialOut:
     platform = await _get_owned_platform(platform_id, actor, db)
@@ -333,7 +333,7 @@ async def revoke_platform_credential(
 async def revoke_platform(
     platform_id: str,
     payload: CredentialRevokeRequest | None = None,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_developer_session),
     db: AsyncSession = Depends(get_db),
 ) -> PlatformOut:
     """Permanently revoke a relying platform and deactivate its active credentials."""
@@ -369,7 +369,7 @@ async def revoke_platform(
 @router.get("/{platform_id}/audit", response_model=list[AuditEventOut])
 async def get_platform_audit(
     platform_id: str,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_developer_session),
     db: AsyncSession = Depends(get_db),
 ) -> list[AuditEventOut]:
     """List audit events for a specific owned platform."""

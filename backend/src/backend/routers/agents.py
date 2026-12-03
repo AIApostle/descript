@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..auth import AuthActor, get_current_actor
+from ..auth import AuthActor, require_api_key_scope, require_api_key_scope_if_present
 from ..crypto import (
     CryptoValidationError,
     generate_ed25519_keypair_dict,
@@ -156,7 +156,7 @@ async def list_agents(
     status_filter: str | None = Query(default=None, alias="status"),
     network: str | None = Query(default=None, alias="byteNetwork"),
     search: str | None = Query(default=None),
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_api_key_scope("agents:read")),
     db: AsyncSession = Depends(get_db),
 ) -> list[AgentOut]:
     stmt = (
@@ -338,7 +338,7 @@ async def _create_agent_with_residence(
 @router.post("/agents", response_model=AgentOut, status_code=status.HTTP_201_CREATED)
 async def create_agent(
     payload: AgentCreateRequest,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_api_key_scope("agents:write")),
     db: AsyncSession = Depends(get_db),
 ) -> AgentOut:
     network = (
@@ -362,7 +362,7 @@ async def create_agent(
 @router.post("/agents/bulk", response_model=list[AgentOut], status_code=status.HTTP_201_CREATED)
 async def bulk_create_agents(
     payload: AgentBulkCreateRequest,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_api_key_scope("agents:write")),
     db: AsyncSession = Depends(get_db),
 ) -> list[AgentOut]:
     networks = {
@@ -403,7 +403,7 @@ async def bulk_create_agents(
 @router.get("/agents/{agent_id}", response_model=AgentOut)
 async def get_agent(
     agent_id: str,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_api_key_scope("agents:read")),
     db: AsyncSession = Depends(get_db),
 ) -> AgentOut:
     agent = await _get_owned_agent(agent_id, actor, db)
@@ -414,7 +414,7 @@ async def get_agent(
 async def update_agent(
     agent_id: str,
     payload: AgentUpdateRequest,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_api_key_scope("agents:write")),
     db: AsyncSession = Depends(get_db),
 ) -> AgentOut:
     if payload.residence is not None or payload.byteNetwork is not None or payload.address is not None:
@@ -485,7 +485,7 @@ async def update_agent(
 async def update_agent_status(
     agent_id: str,
     payload: AgentStatusUpdateRequest,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_api_key_scope("agents:write")),
     db: AsyncSession = Depends(get_db),
 ) -> AgentOut:
     agent = await _get_owned_agent(agent_id, actor, db)
@@ -499,7 +499,7 @@ async def update_agent_status(
 async def suspend_agent(
     agent_id: str,
     payload: AgentStatusUpdateRequest | None = None,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_api_key_scope("agents:write")),
     db: AsyncSession = Depends(get_db),
 ) -> AgentOut:
     agent = await _get_owned_agent(agent_id, actor, db)
@@ -513,7 +513,7 @@ async def suspend_agent(
 async def revoke_agent(
     agent_id: str,
     payload: AgentStatusUpdateRequest | None = None,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_api_key_scope("agents:write")),
     db: AsyncSession = Depends(get_db),
 ) -> AgentOut:
     agent = await _get_owned_agent(agent_id, actor, db)
@@ -526,7 +526,7 @@ async def revoke_agent(
 @router.delete("/agents/{agent_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_agent(
     agent_id: str,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_api_key_scope("agents:write")),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     agent = await _get_owned_agent(agent_id, actor, db, with_relations=False)
@@ -554,7 +554,7 @@ async def delete_agent(
 @router.get("/agents/{agent_id}/bytecript", response_model=BytecriptOut)
 async def get_agent_bytecript(
     agent_id: str,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_api_key_scope("agents:read")),
     db: AsyncSession = Depends(get_db),
 ) -> BytecriptOut:
     agent = await _get_owned_agent(agent_id, actor, db)
@@ -585,6 +585,7 @@ async def get_public_agent(agent_id: str, db: AsyncSession = Depends(get_db)) ->
 @router.post("/verify/bytecript", response_model=BytecriptVerifyResultOut)
 async def verify_bytecript(
     payload: BytecriptVerifyRequest,
+    _scope_check: None = Depends(require_api_key_scope_if_present("verify")),
     db: AsyncSession = Depends(get_db),
 ) -> BytecriptVerifyResultOut:
     now = datetime.now(UTC)
@@ -641,7 +642,7 @@ async def verify_bytecript(
 @router.get("/agents/{agent_id}/audit", response_model=list[AuditEventOut])
 async def get_agent_audit(
     agent_id: str,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_api_key_scope("agents:read")),
     db: AsyncSession = Depends(get_db),
 ) -> list[AuditEventOut]:
     await _get_owned_agent(agent_id, actor, db, with_relations=False)
@@ -658,7 +659,7 @@ async def get_agent_audit(
 @router.get("/agents/{agent_id}/credentials", response_model=list[CredentialOut])
 async def list_credentials(
     agent_id: str,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_api_key_scope("agents:read")),
     db: AsyncSession = Depends(get_db),
 ) -> list[CredentialOut]:
     agent = await _get_owned_agent(agent_id, actor, db)
@@ -733,7 +734,7 @@ async def _add_credential_for_agent(
 async def add_credential(
     agent_id: str,
     payload: CredentialCreateRequest,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_api_key_scope("agents:write")),
     db: AsyncSession = Depends(get_db),
 ) -> CredentialOut:
     agent = await _get_owned_agent(agent_id, actor, db)
@@ -743,7 +744,7 @@ async def add_credential(
 @router.post("/credentials", response_model=CredentialOut, status_code=status.HTTP_201_CREATED)
 async def add_credential_standalone(
     payload: CredentialStandaloneCreateRequest,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_api_key_scope("agents:write")),
     db: AsyncSession = Depends(get_db),
 ) -> CredentialOut:
     agent = await _get_owned_agent(payload.agentId, actor, db)
@@ -755,7 +756,7 @@ async def update_credential(
     agent_id: str,
     cred_id: str,
     payload: CredentialUpdateRequest,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_api_key_scope("agents:write")),
     db: AsyncSession = Depends(get_db),
 ) -> CredentialOut:
     agent = await _get_owned_agent(agent_id, actor, db)
@@ -824,7 +825,7 @@ async def _revoke_credential_record(
 async def revoke_credential_delete(
     agent_id: str,
     cred_id: str,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_api_key_scope("agents:write")),
     db: AsyncSession = Depends(get_db),
 ) -> CredentialOut:
     agent = await _get_owned_agent(agent_id, actor, db)
@@ -842,7 +843,7 @@ async def revoke_agent_credential(
     agent_id: str,
     cred_id: str,
     payload: CredentialRevokeRequest | None = None,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_api_key_scope("agents:write")),
     db: AsyncSession = Depends(get_db),
 ) -> CredentialOut:
     agent = await _get_owned_agent(agent_id, actor, db)
@@ -860,7 +861,7 @@ async def revoke_agent_credential(
 async def revoke_credential_by_id(
     cred_id: str,
     payload: CredentialRevokeRequest | None = None,
-    actor: AuthActor = Depends(get_current_actor),
+    actor: AuthActor = Depends(require_api_key_scope("agents:write")),
     db: AsyncSession = Depends(get_db),
 ) -> CredentialOut:
     cred = (

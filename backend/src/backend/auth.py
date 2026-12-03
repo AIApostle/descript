@@ -33,6 +33,7 @@ class AuthActor:
     user: User
     actor_type: str  # "user" | "api_key"
     actor_id: str
+    scopes: list[str] | None = None
 
 
 @dataclass
@@ -136,7 +137,7 @@ async def _authenticate_api_key(token: str, db: AsyncSession) -> AuthActor:
         )
     api_key.last_used_at = now
     await db.commit()
-    return AuthActor(user=user, actor_type="api_key", actor_id=api_key.id)
+    return AuthActor(user=user, actor_type="api_key", actor_id=api_key.id, scopes=api_key.scopes or [])
 
 
 async def get_current_actor(
@@ -187,6 +188,57 @@ async def get_current_actor(
 
 async def get_current_user(actor: AuthActor = Depends(get_current_actor)) -> User:
     return actor.user
+
+
+def require_api_key_scope(required_scope: str):
+    """Require a scope only for API-key actors; developer sessions keep their existing access."""
+    async def dependency(actor: AuthActor = Depends(get_current_actor)) -> AuthActor:
+        if actor.actor_type == "api_key" and required_scope not in (actor.scopes or []):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "error": "API_KEY_SCOPE_REQUIRED",
+                    "message": f"API key requires the '{required_scope}' scope",
+                    "requiredScope": required_scope,
+                },
+            )
+        return actor
+    return dependency
+
+
+def require_api_key_scope_if_present(required_scope: str):
+    """Enforce a scope on API keys while preserving public verification and session access."""
+    async def dependency(
+        credentials: HTTPAuthorizationCredentials | None = Security(bearer_scheme),
+        x_api_key: str | None = Security(api_key_header),
+        db: AsyncSession = Depends(get_db),
+    ) -> None:
+        token = x_api_key.strip() if x_api_key else None
+        if credentials and credentials.credentials.startswith("dsc_"):
+            token = credentials.credentials.strip()
+        if not token:
+            return
+        actor = await _authenticate_api_key(token, db)
+        if required_scope not in (actor.scopes or []):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "error": "API_KEY_SCOPE_REQUIRED",
+                    "message": f"API key requires the '{required_scope}' scope",
+                    "requiredScope": required_scope,
+                },
+            )
+    return dependency
+
+
+async def require_developer_session(actor: AuthActor = Depends(get_current_actor)) -> AuthActor:
+    """Keep credential administration and platform management out of scoped API keys."""
+    if actor.actor_type == "api_key":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"error": "DEVELOPER_SESSION_REQUIRED", "message": "Use a signed-in developer session"},
+        )
+    return actor
 
 
 def _parse_basic_platform_auth(auth_header: str | None) -> tuple[str | None, str | None]:
@@ -364,6 +416,15 @@ async def verify_agent_inbox_access(
 
     # Path 2: Controller/developer ownership authentication (JWT or dsc_ API key)
     actor = await get_current_actor(credentials=credentials, x_api_key=x_api_key, db=db)
+    if actor.actor_type == "api_key" and "agents:read" not in (actor.scopes or []):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "error": "API_KEY_SCOPE_REQUIRED",
+                "message": "API key requires the 'agents:read' scope to access an Inbox",
+                "requiredScope": "agents:read",
+            },
+        )
     if agent is None or agent.owner_id != actor.user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
