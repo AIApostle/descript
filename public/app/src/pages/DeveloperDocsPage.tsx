@@ -3,6 +3,7 @@ import {
   ArrowUpRight,
   BookOpen,
   Braces,
+  ChevronLeft,
   ChevronRight,
   CircleHelp,
   Code2,
@@ -191,7 +192,7 @@ function DocsContent() {
             aria-controls="docs-section-navigation"
             onClick={() => setIsSidebarCollapsed((collapsed) => !collapsed)}
           >
-            <ChevronRight />
+            {isSidebarCollapsed ? <ChevronRight /> : <ChevronLeft />}
           </button>
         </div>
         <nav id="docs-section-navigation" className="docs-sidebar-nav" aria-label="Documentation sections">

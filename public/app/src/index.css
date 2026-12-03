@@ -868,7 +868,6 @@
   .docs-sidebar-toggle:hover { color: #514bc0; border-color: #e1e4eb; background: #fff; }
   .dark .docs-sidebar-toggle:hover { color: #c1beff; border-color: #303744; background: #151a23; }
   .docs-sidebar-toggle svg { width: 15px; height: 15px; }
-  .docs-sidebar:not(.docs-sidebar-collapsed) .docs-sidebar-toggle svg { transform: rotate(180deg); }
   .docs-sidebar-collapsed .docs-sidebar-heading { justify-content: center; }
   .docs-sidebar-collapsed .docs-sidebar-title,
   .docs-sidebar-collapsed .docs-nav-item span,
@@ -1094,8 +1093,6 @@
     .docs-nav-item { width: auto; flex: 0 0 auto; padding: 0 9px; }
     .docs-nav-item span { white-space: nowrap; }
     .docs-nav-chevron { display: none; }
-    .docs-sidebar .docs-sidebar-toggle svg { transform: rotate(-90deg); }
-    .docs-sidebar.docs-sidebar-collapsed .docs-sidebar-toggle svg { transform: rotate(90deg); }
     .docs-page-heading h1 { font-size: 32px; }
     .docs-concept-grid { grid-template-columns: 1fr; }
     .docs-concept-grid .docs-concept-wide { grid-column: auto; }
