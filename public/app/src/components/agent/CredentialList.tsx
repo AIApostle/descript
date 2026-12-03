@@ -12,9 +12,8 @@ import { useNotification } from '../../context/NotificationContext';
 import { useKeyGeneration } from '../../hooks/useKeyGeneration';
 import { agentService } from '../../services/agentService';
 import type { Credential } from '../../types/agent';
-import { formatFingerprint, formatUtcDateTime } from '../../utils/formatting';
+import { formatUtcDateTime } from '../../utils/formatting';
 import { downloadTextFile } from '../../utils/download';
-import { CopyButton } from '../common/CopyButton';
 import { SecretRevealRow } from '../common/SecretControls';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -93,14 +92,14 @@ export const CredentialList: React.FC<CredentialListProps> = ({
         deactivateExisting,
       });
       showToast(
-        deactivateExisting ? 'Credential rotated successfully' : 'New credential added',
+        deactivateExisting ? 'Key rotated successfully' : 'New key added',
         'success'
       );
       setAddOpen(false);
       clear();
       await onRefresh();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to add credential', 'error');
+      showToast(err instanceof Error ? err.message : 'Failed to add key', 'error');
     } finally {
       setSubmitting(false);
     }
@@ -109,7 +108,7 @@ export const CredentialList: React.FC<CredentialListProps> = ({
   const handleToggleStatus = async (cred: Credential) => {
     const nextStatus = cred.status === 'active' ? 'inactive' : 'active';
     const confirmed = await showConfirm({
-      title: nextStatus === 'inactive' ? 'Deactivate Credential?' : 'Reactivate Credential?',
+      title: nextStatus === 'inactive' ? 'Deactivate key?' : 'Reactivate key?',
       message:
         nextStatus === 'inactive'
           ? 'This key will no longer authenticate the agent until reactivated.'
@@ -120,10 +119,10 @@ export const CredentialList: React.FC<CredentialListProps> = ({
 
     try {
       await agentService.updateCredential(agentId, cred.id, { status: nextStatus });
-      showToast(`Credential marked ${nextStatus}`, 'success');
+      showToast(`Key marked ${nextStatus}`, 'success');
       await onRefresh();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to update credential', 'error');
+      showToast(err instanceof Error ? err.message : 'Failed to update key', 'error');
     }
   };
 
@@ -132,12 +131,12 @@ export const CredentialList: React.FC<CredentialListProps> = ({
     setSubmitting(true);
     try {
       await agentService.revokeCredential(agentId, revokeTarget.id, revokeReason.trim() || undefined);
-      showToast('Credential permanently revoked', 'success');
+      showToast('Key permanently revoked', 'success');
       setRevokeTarget(null);
       setRevokeReason('');
       await onRefresh();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to revoke credential', 'error');
+      showToast(err instanceof Error ? err.message : 'Failed to revoke key', 'error');
     } finally {
       setSubmitting(false);
     }
@@ -152,8 +151,8 @@ export const CredentialList: React.FC<CredentialListProps> = ({
   return (
     <>
       <Card
-        title="Cryptographic Credentials"
-        subtitle="Bound Ed25519 public keys authorized to authenticate this agent."
+        title="Agent keys"
+        subtitle="Keys registered here let this agent prove its identity."
         actions={
           agentStatus !== 'revoked' && (
             <Button
@@ -169,7 +168,7 @@ export const CredentialList: React.FC<CredentialListProps> = ({
       >
         {credentials.length === 0 ? (
           <div className="py-8 text-center text-sm text-base-500 dark:text-base-400">
-            No credentials bound to this agent.
+            No keys registered for this agent.
           </div>
         ) : (
           <div className="space-y-4">
@@ -182,7 +181,7 @@ export const CredentialList: React.FC<CredentialListProps> = ({
                   <div>
                     <div className="flex items-center gap-2.5 flex-wrap">
                       <span className="font-semibold text-sm text-base-900 dark:text-base-100">
-                        {cred.label || 'Ed25519 Key'}
+                        {cred.label || 'Agent key'}
                       </span>
                       <span
                         className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border capitalize ${
@@ -191,32 +190,16 @@ export const CredentialList: React.FC<CredentialListProps> = ({
                       >
                         {cred.status}
                       </span>
-                      <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-base-200/70 dark:bg-base-800 text-base-700 dark:text-base-300 uppercase">
-                        {cred.algorithm}
-                      </span>
-                    </div>
-                    <div className="text-xs text-base-500 dark:text-base-400 mt-1 font-mono">
-                      {cred.id}
                     </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <CopyButton
-                      text={cred.publicKey}
-                      label="Copy Public Key"
-                      copiedMessage="Public key copied"
-                    />
-                    <CopyButton
-                      text={cred.fingerprint}
-                      label="Copy Fingerprint"
-                      copiedMessage="Fingerprint copied"
-                    />
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={() => setViewKeyTarget(cred)}
                     >
-                      View Key
+                      Key details
                     </Button>
                     {cred.status !== 'revoked' && (
                       <>
@@ -240,10 +223,6 @@ export const CredentialList: React.FC<CredentialListProps> = ({
                   </div>
                 </div>
 
-                <div className="rounded-lg bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 p-3 font-mono text-xs text-base-700 dark:text-base-300 break-all">
-                  {formatFingerprint(cred.fingerprint)}
-                </div>
-
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs text-base-500 dark:text-base-400 mt-3">
                   <span>Created: {formatUtcDateTime(cred.createdAt)}</span>
                   {cred.revokedAt && (
@@ -259,11 +238,11 @@ export const CredentialList: React.FC<CredentialListProps> = ({
         )}
       </Card>
 
-      {/* Add / Rotate Credential Modal */}
+      {/* Add / Rotate Key Modal */}
       <Modal
         isOpen={addOpen}
         onClose={() => setAddOpen(false)}
-        title="Add or Rotate Agent Credential"
+        title="Add or rotate agent key"
         size="lg"
         footer={
           <>
@@ -278,7 +257,7 @@ export const CredentialList: React.FC<CredentialListProps> = ({
               }
               onClick={handleSubmitCredential}
             >
-              {deactivateExisting ? 'Rotate & Bind Key' : 'Add Credential'}
+              {deactivateExisting ? 'Rotate key' : 'Add key'}
             </Button>
           </>
         }
@@ -295,10 +274,10 @@ export const CredentialList: React.FC<CredentialListProps> = ({
               }`}
             >
               <div className="text-sm font-semibold text-base-900 dark:text-base-100">
-                Generate New Keypair
+                Generate New Key
               </div>
               <div className="text-xs text-base-500 dark:text-base-400 mt-0.5">
-                Created locally in browser
+                Recommended for a new agent setup
               </div>
             </button>
 
@@ -312,10 +291,10 @@ export const CredentialList: React.FC<CredentialListProps> = ({
               }`}
             >
               <div className="text-sm font-semibold text-base-900 dark:text-base-100">
-                Import Public Key
+                Use Existing Key
               </div>
               <div className="text-xs text-base-500 dark:text-base-400 mt-0.5">
-                Base64, PEM, or OpenSSH
+                For a key already installed in your runtime
               </div>
             </button>
           </div>
@@ -323,7 +302,7 @@ export const CredentialList: React.FC<CredentialListProps> = ({
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-base-700 dark:text-base-300 mb-1.5">
-                Credential Label
+                Key name
               </label>
               <input
                 type="text"
@@ -358,10 +337,10 @@ export const CredentialList: React.FC<CredentialListProps> = ({
                 <div className="p-6 rounded-xl border border-dashed border-base-300 dark:border-base-700 text-center">
                   <KeyRound className="h-8 w-8 mx-auto text-descript-600 dark:text-descript-400 mb-2" />
                   <p className="text-sm text-base-600 dark:text-base-300 mb-4">
-                    Generate a fresh Ed25519 keypair in browser memory. Your private key never touches our servers.
+                    Create a new key for this agent. The private key is generated in your browser and never sent to Descript.
                   </p>
                   <Button loading={isGenerating} onClick={handleGenerate} icon={<RefreshCw className="h-4 w-4" />}>
-                    Generate Ed25519 Keypair
+                    Generate Key
                   </Button>
                 </div>
               ) : (
@@ -376,7 +355,7 @@ export const CredentialList: React.FC<CredentialListProps> = ({
                   <div>
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-xs font-medium text-base-600 dark:text-base-300">
-                        Private Key (PKCS#8 PEM)
+                        Private key
                       </span>
                       <Button
                         size="sm"
@@ -384,23 +363,19 @@ export const CredentialList: React.FC<CredentialListProps> = ({
                         icon={<Download className="h-3.5 w-3.5" />}
                         onClick={() => downloadTextFile(`${agentId}-rotated-key.pem`, keypair.privateKeyPem)}
                       >
-                        Download .pem
+                        Download private key
                       </Button>
                     </div>
                     <div className="p-3 rounded-lg bg-base-950 text-base-100">
                       <SecretRevealRow
                         value={keypair.privateKeyPem}
                         maskedValue={'-----BEGIN PRIVATE KEY-----\n••••••••••••••••••••••••••••••••••••••••••••••••\n-----END PRIVATE KEY-----'}
-                        copyLabel="Copy PEM"
-                        copiedMessage="Private key PEM copied"
+                        copyLabel="Copy private key"
+                        copiedMessage="Private key copied"
                         multiline
                         codeClassName="text-base-100 text-[11px]"
                       />
                     </div>
-                  </div>
-
-                  <div className="p-3 rounded-lg bg-base-50 dark:bg-base-950 border border-base-200 dark:border-base-800 text-xs font-mono text-base-700 dark:text-base-300 break-all">
-                    Fingerprint: {formatFingerprint(keypair.fingerprint)}
                   </div>
 
                   <label className="flex items-center gap-2.5 text-sm text-base-800 dark:text-base-200 cursor-pointer">
@@ -425,9 +400,12 @@ export const CredentialList: React.FC<CredentialListProps> = ({
                   setImportedInfo(null);
                   setImportError(null);
                 }}
-                placeholder="Paste Base64, -----BEGIN PUBLIC KEY-----, or ssh-ed25519 ..."
+                placeholder="Paste the existing public key"
                 className="w-full p-3 rounded-lg border border-base-300 dark:border-base-700 bg-white dark:bg-base-950 font-mono text-xs text-base-900 dark:text-base-100"
               />
+              <p className="text-xs text-base-500 dark:text-base-400">
+                Use this only if the matching private key is already installed in your agent runtime. Otherwise, generate a new key.
+              </p>
               <div className="flex items-center gap-3">
                 <Button variant="outline" size="sm" onClick={handleValidateImport}>
                   Validate Key
@@ -435,16 +413,11 @@ export const CredentialList: React.FC<CredentialListProps> = ({
                 {importedInfo && (
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium text-identity-700 dark:text-identity-400">
                     <CheckCircle2 className="h-4 w-4" />
-                    Valid Ed25519 key
+                    Public key is valid
                   </span>
                 )}
               </div>
               {importError && <p className="text-xs text-red-600 dark:text-red-400">{importError}</p>}
-              {importedInfo && (
-                <div className="p-3 rounded-lg bg-base-50 dark:bg-base-950 border border-base-200 dark:border-base-800 font-mono text-xs text-base-700 dark:text-base-300 break-all">
-                  Fingerprint: {formatFingerprint(importedInfo.fingerprint)}
-                </div>
-              )}
             </div>
           )}
         </div>
@@ -454,7 +427,7 @@ export const CredentialList: React.FC<CredentialListProps> = ({
       <Modal
         isOpen={Boolean(revokeTarget)}
         onClose={() => setRevokeTarget(null)}
-        title="Revoke Credential"
+        title="Revoke key"
         footer={
           <>
             <Button variant="secondary" onClick={() => setRevokeTarget(null)}>
@@ -489,7 +462,7 @@ export const CredentialList: React.FC<CredentialListProps> = ({
       <Modal
         isOpen={Boolean(viewKeyTarget)}
         onClose={() => setViewKeyTarget(null)}
-        title={viewKeyTarget?.label || 'Public Key Details'}
+        title={viewKeyTarget?.label || 'Key details'}
         footer={
           <Button variant="secondary" onClick={() => setViewKeyTarget(null)}>
             Close
@@ -500,21 +473,13 @@ export const CredentialList: React.FC<CredentialListProps> = ({
           <div className="space-y-4">
             <div>
               <div className="flex items-center justify-between mb-1">
-                <span className="text-xs font-medium text-base-500 dark:text-base-400">Base64 Public Key</span>
-                <CopyButton text={viewKeyTarget.publicKey} label="Copy Base64" />
+                <span className="text-xs font-medium text-base-500 dark:text-base-400">Public key</span>
               </div>
-              <pre className="p-3 rounded-lg bg-base-50 dark:bg-base-950 border border-base-200 dark:border-base-800 font-mono text-xs break-all whitespace-pre-wrap">
-                {viewKeyTarget.publicKey}
-              </pre>
-            </div>
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-xs font-medium text-base-500 dark:text-base-400">SPKI PEM</span>
-                <CopyButton text={viewKeyTarget.publicKeyPem} label="Copy PEM" />
-              </div>
-              <pre className="p-3 rounded-lg bg-base-50 dark:bg-base-950 border border-base-200 dark:border-base-800 font-mono text-xs break-all whitespace-pre-wrap">
-                {viewKeyTarget.publicKeyPem}
-              </pre>
+              <SecretRevealRow
+                value={viewKeyTarget.publicKey}
+                maskedValue="••••••••••••••••••••••••••••••••"
+                copyLabel="Copy public key"
+              />
             </div>
           </div>
         )}

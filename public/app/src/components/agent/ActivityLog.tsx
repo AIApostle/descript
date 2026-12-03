@@ -25,13 +25,13 @@ export const ActivityLog: React.FC<ActivityLogProps> = ({ events, isLoading = fa
 
   return (
     <Card
-      title="Audit Trail"
-      subtitle="Immutable timeline of registrations, key rotations, status changes, and verifications."
+      title="Activity"
+      subtitle="A history of changes to this agent, including key updates, status changes, and identity checks."
     >
       {isLoading ? (
-        <div className="py-6 text-sm text-base-500 dark:text-base-400">Loading audit events...</div>
+        <div className="py-6 text-sm text-base-500 dark:text-base-400">Loading activity...</div>
       ) : events.length === 0 ? (
-        <div className="py-6 text-sm text-base-500 dark:text-base-400">No audit events recorded yet.</div>
+        <div className="py-6 text-sm text-base-500 dark:text-base-400">No activity recorded yet.</div>
       ) : (
         <ol className="relative border-l border-base-200 dark:border-base-800 ml-3 space-y-5">
           {events.map((evt) => (

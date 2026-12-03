@@ -95,7 +95,7 @@ export default function Footer() {
           <div>&copy; {new Date().getFullYear()} Descript. All rights reserved.</div>
           <div className="flex items-center gap-4">
             <Link to="/docs" className="hover:text-base-900 dark:hover:text-white transition-colors">API & SDK</Link>
-            <span>Ed25519 signatures</span>
+            <span>Signed agent identities</span>
           </div>
         </div>
       </div>

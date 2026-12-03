@@ -3,14 +3,13 @@ import { ArrowLeft } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { ActivityLog } from '../components/agent/ActivityLog';
 import { AgentSettings } from '../components/agent/AgentSettings';
-import { ChallengeTester } from '../components/agent/ChallengeTester';
 import { CredentialList } from '../components/agent/CredentialList';
 import { DashboardLayout } from '../components/layout/DashboardLayout';
 import { useAgents } from '../context/AgentContext';
 import { agentService } from '../services/agentService';
 import type { Agent, AuditEvent } from '../types/agent';
 
-type ProfileTab = 'overview' | 'credentials' | 'verify' | 'settings' | 'audit';
+type ProfileTab = 'overview' | 'keys' | 'settings' | 'activity';
 
 export default function AgentProfilePage() {
   const { id } = useParams<{ id: string }>();
@@ -52,10 +51,9 @@ export default function AgentProfilePage() {
 
   const tabs: Array<{ key: ProfileTab; label: string }> = [
     { key: 'overview', label: 'Overview' },
-    { key: 'credentials', label: `Credentials (${agent?.credentials.length ?? 0})` },
-    { key: 'verify', label: 'Challenge Lab' },
+    { key: 'keys', label: `Keys (${agent?.credentials.length ?? 0})` },
     { key: 'settings', label: 'Identity Settings' },
-    { key: 'audit', label: `Audit Log (${auditEvents.length})` },
+    { key: 'activity', label: 'Activity' },
   ];
 
   return (
@@ -107,7 +105,7 @@ export default function AgentProfilePage() {
         </div>
       )}
 
-      {activeTab === 'credentials' && agent && (
+      {activeTab === 'keys' && agent && (
         <CredentialList
           agentId={agent.id}
           agentStatus={agent.status}
@@ -116,15 +114,11 @@ export default function AgentProfilePage() {
         />
       )}
 
-      {activeTab === 'verify' && agent && (
-        <ChallengeTester agentId={agent.id} onVerified={loadAgentData} />
-      )}
-
       {activeTab === 'settings' && agent && (
         <AgentSettings agent={agent} onUpdated={handleUpdated} />
       )}
 
-      {activeTab === 'audit' && <ActivityLog events={auditEvents} isLoading={isLoading} />}
+      {activeTab === 'activity' && <ActivityLog events={auditEvents} isLoading={isLoading} />}
     </DashboardLayout>
   );
 }

@@ -122,7 +122,7 @@ export const BytecriptActions: React.FC<BytecriptActionsProps> = ({
       >
         {isVerifying ? (
           <div className="py-8 text-center text-sm text-base-600 dark:text-base-300">
-            Verifying Ed25519 issuer signature and live directory status...
+            Verifying issuer signature and current directory status...
           </div>
         ) : (
           <div className="space-y-4">
@@ -147,7 +147,7 @@ export const BytecriptActions: React.FC<BytecriptActionsProps> = ({
                 <p className="text-xs text-base-600 dark:text-base-300 mt-1">
                   {onlineResult?.reason ||
                     (offlineValid
-                      ? 'Ed25519 issuer signature matched canonical Bytecript claims.'
+                      ? 'Issuer signature matches the Bytecript claims.'
                       : 'Issuer signature could not be verified.')}
                 </p>
               </div>
@@ -155,7 +155,7 @@ export const BytecriptActions: React.FC<BytecriptActionsProps> = ({
 
             <div className="rounded-xl border border-base-200 dark:border-base-800 divide-y divide-base-200 dark:divide-base-800 text-sm">
               <div className="px-4 py-3 flex items-center justify-between">
-                <span className="text-base-500 dark:text-base-400">Client-Side Ed25519 Check</span>
+                <span className="text-base-500 dark:text-base-400">Local signature check</span>
                 <span className="font-semibold text-base-900 dark:text-base-100">
                   {offlineValid ? 'Valid' : 'Invalid'}
                 </span>
@@ -181,7 +181,7 @@ export const BytecriptActions: React.FC<BytecriptActionsProps> = ({
             {bytecript?.signature && (
               <div>
                 <div className="text-xs font-medium text-base-500 dark:text-base-400 mb-1">
-                  Issuer Signature (Ed25519 Hex)
+                  Issuer signature
                 </div>
                 <div className="p-3 rounded-lg bg-base-50 dark:bg-base-950 border border-base-200 dark:border-base-800 font-mono text-[11px] break-all text-base-700 dark:text-base-300">
                   {bytecript.signature}

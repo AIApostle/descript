@@ -41,7 +41,7 @@ export default function Navigation() {
             {isDarkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
           <Link className="public-primary-link" to={destination}>
-            {isAuthenticated ? 'Open console' : 'Sign in'}
+            {isAuthenticated ? 'Dashboard' : 'Sign in'}
             <ArrowUpRight className="h-4 w-4" />
           </Link>
           <button
@@ -61,7 +61,7 @@ export default function Navigation() {
             <Link key={link.label} to={link.to} onClick={() => setMenuOpen(false)}>{link.label}</Link>
           ))}
           <Link className="mobile-nav-cta" to={destination} onClick={() => setMenuOpen(false)}>
-            {isAuthenticated ? 'Open console' : 'Sign in'}
+            {isAuthenticated ? 'Dashboard' : 'Sign in'}
           </Link>
         </div>
       )}

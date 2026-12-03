@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { BytecriptCard } from '../components/bytecript/BytecriptCard';
@@ -54,7 +54,7 @@ const sampleAgent: Agent = {
 };
 
 describe('BytecriptCard', () => {
-  it('renders canonical identity fields and 4-byte chunked fingerprint', () => {
+  it('renders identity details and keeps public keys hidden until revealed', () => {
     render(
       <MemoryRouter>
         <NotificationProvider>
@@ -67,7 +67,12 @@ describe('BytecriptCard', () => {
     expect(screen.getByText('Ledger Sentinel')).toBeInTheDocument();
     expect(screen.getByText('agent_01936a4e8c207f1ab8492e1f4c73b091')).toBeInTheDocument();
     expect(screen.getByText('kiroween-residence')).toBeInTheDocument();
-    expect(screen.getByText('3f4a2b1c 9e8d7c6b 5a4f3e2d 1c0b9a8f')).toBeInTheDocument();
     expect(screen.getByText('Verified & Active')).toBeInTheDocument();
+    expect(screen.queryByText(sampleAgent.credentials[0].publicKey)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Key details' }));
+    expect(screen.queryByText(sampleAgent.credentials[0].publicKey)).not.toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Reveal value' })[0]);
+    expect(screen.getByText(sampleAgent.credentials[0].publicKey)).toBeInTheDocument();
   });
 });

@@ -3,7 +3,6 @@ import {
   AlertCircle,
   Download,
   ExternalLink,
-  Fingerprint,
   KeyRound,
   Plus,
   RefreshCw,
@@ -16,8 +15,7 @@ import type { Agent, Credential } from '../../types/agent';
 import type { Keypair } from '../../types/registration';
 import { generateEd25519Keypair, inspectPublicKey } from '../../utils/crypto';
 import { downloadTextFile } from '../../utils/download';
-import { formatFingerprint, formatUtcDateTime, truncateMiddle } from '../../utils/formatting';
-import { CopyButton } from '../common/CopyButton';
+import { formatUtcDateTime } from '../../utils/formatting';
 import { SecretRevealRow } from '../common/SecretControls';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
@@ -106,7 +104,7 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
       const info = await inspectPublicKey(value);
       setImportedInfo({ publicKey: info.publicKey, fingerprint: info.fingerprint });
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : 'Unrecognized Ed25519 public key');
+      setImportError(err instanceof Error ? err.message : 'Unrecognized public key');
     }
   };
 
@@ -122,7 +120,7 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
       });
       setAddOpen(false);
       await onRefresh();
-      showToast('Agent public key registered.', 'success');
+      showToast('Agent key registered.', 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to register agent key.', 'error');
     } finally {
@@ -145,7 +143,7 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
     try {
       await agentService.updateCredential(agent.id, cred.id, { status: nextStatus });
       await onRefresh();
-      showToast(`Agent credential marked ${nextStatus}.`, 'success');
+      showToast(`Agent key marked ${nextStatus}.`, 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to update credential status.', 'error');
     }
@@ -179,13 +177,13 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
       <div className="px-6 py-5 border-b border-base-200 dark:border-base-800 flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <Fingerprint className="h-4 w-4 text-descript-600 dark:text-descript-400" />
+            <KeyRound className="h-4 w-4 text-descript-600 dark:text-descript-400" />
             <h2 id="agent-keys-heading" className="text-base font-semibold text-base-950 dark:text-white">
               Agent Keys
             </h2>
           </div>
           <p className="text-xs text-base-500 dark:text-base-400 mt-1">
-            Ed25519 public keys registered for your agents. Private keys stay in your agent runtime.
+            Registered keys let your agents prove their identity. Private keys stay in your agent runtime.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -252,14 +250,14 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
 
         {loading && flattened.length === 0 ? (
           <div className="py-10 text-center text-sm text-base-500 dark:text-base-400">
-            Loading agent public keys…
+            Loading agent keys…
           </div>
         ) : agents.length === 0 ? (
           <div className="rounded-xl border border-dashed border-base-300 dark:border-base-700 py-10 px-6 text-center">
             <KeyRound className="h-6 w-6 mx-auto text-base-400 mb-2" />
             <p className="text-sm font-medium text-base-900 dark:text-base-100">No agents registered yet</p>
             <p className="text-xs text-base-500 dark:text-base-400 mt-1 mb-4">
-              Register an agent first to bind Ed25519 credentials to its permanent Residence.
+              Register an agent first to add a key for its identity.
             </p>
             <Link
               to="/agents/new"
@@ -271,7 +269,7 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
           </div>
         ) : filtered.length === 0 ? (
           <div className="py-8 text-center text-xs text-base-500 dark:text-base-400">
-            No agent credentials match the selected filters.
+            No agent keys match the selected filters.
           </div>
         ) : (
           <div className="divide-y divide-base-200 dark:divide-base-800 rounded-xl border border-base-200 dark:border-base-800">
@@ -283,7 +281,7 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
                 <div className="min-w-0 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold text-base-950 dark:text-white">
-                      {cred.label || 'Ed25519 Key'}
+                      {cred.label || 'Agent key'}
                     </span>
                     <span
                       className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${
@@ -291,9 +289,6 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
                       }`}
                     >
                       {cred.status}
-                    </span>
-                    <span className="rounded bg-base-100 dark:bg-base-800 px-2 py-0.5 font-mono text-[11px] uppercase text-base-700 dark:text-base-300">
-                      {cred.algorithm}
                     </span>
                   </div>
 
@@ -311,14 +306,6 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-base-500 dark:text-base-400">
-                    <span>Fingerprint:</span>
-                    <code className="font-mono text-base-700 dark:text-base-200">
-                      {truncateMiddle(cred.fingerprint, 16, 12)}
-                    </code>
-                    <CopyButton text={cred.fingerprint} label="Copy Fingerprint" copiedMessage="Fingerprint copied" />
-                  </div>
-
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-base-500 dark:text-base-400">
                     <span>Added: {formatUtcDateTime(cred.createdAt)}</span>
                     {cred.expiresAt && <span>Expires: {formatUtcDateTime(cred.expiresAt)}</span>}
@@ -332,13 +319,12 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <CopyButton text={cred.publicKey} label="Copy Public Key" copiedMessage="Public key copied" />
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => setViewKeyTarget({ agent, cred })}
                   >
-                    View Key
+                    Key details
                   </Button>
                   {cred.status !== 'revoked' && (
                     <>
@@ -366,11 +352,11 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
         )}
       </div>
 
-      {/* Add Agent Public Key Modal */}
+      {/* Add Agent Key Modal */}
       <Modal
         isOpen={addOpen}
         onClose={() => setAddOpen(false)}
-        title="Register Agent Public Key"
+        title="Add agent key"
         size="lg"
         footer={
           <>
@@ -385,7 +371,7 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
               }
               onClick={() => void handleAddCredential()}
             >
-              Register Public Key
+              Register key
             </Button>
           </>
         }
@@ -419,7 +405,7 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
                   : 'text-base-500'
               }`}
             >
-              Generate New Keypair
+              Generate New Key
             </button>
             <button
               type="button"
@@ -430,12 +416,12 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
                   : 'text-base-500'
               }`}
             >
-              Paste Existing Public Key
+              Use Existing Key
             </button>
           </div>
 
           <TextField
-            label="Credential Label"
+            label="Key name"
             placeholder="e.g. Production Runtime Key"
             value={label}
             onChange={(e) => setLabel(e.target.value)}
@@ -445,7 +431,7 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
             <div className="space-y-3">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <span className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-                  Private Key (generated in browser, never transmitted to Descript)
+                  Private key (created in your browser and never sent to Descript)
                 </span>
                 <Button
                   variant="outline"
@@ -453,15 +439,15 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
                   icon={<Download className="h-3.5 w-3.5" />}
                   onClick={() => downloadTextFile('descript-agent-key.pem', keypair.privateKeyPem)}
                 >
-                  Download .pem
+                  Download private key
                 </Button>
               </div>
               <div className="rounded-lg bg-base-950 p-3 text-base-100">
                 <SecretRevealRow
                   value={keypair.privateKeyPem}
                   maskedValue={'-----BEGIN PRIVATE KEY-----\n••••••••••••••••••••••••••••••••••••••••••••••••\n-----END PRIVATE KEY-----'}
-                  copyLabel="Copy PEM"
-                  copiedMessage="Private key PEM copied"
+                  copyLabel="Copy private key"
+                  copiedMessage="Private key copied"
                   multiline
                   codeClassName="text-base-100 text-[11px]"
                 />
@@ -478,19 +464,22 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
           ) : (
             <div className="space-y-2">
               <label className="block text-sm font-medium text-base-700 dark:text-base-200">
-                Public Key (Base64, SPKI PEM, or OpenSSH)
+                Existing public key
               </label>
+              <p className="text-xs text-base-500 dark:text-base-400">
+                Use this only when the matching private key is already installed in your agent runtime. Otherwise, generate a new key.
+              </p>
               <textarea
                 rows={4}
                 value={pastedKey}
                 onChange={(e) => void handleInspectPasted(e.target.value)}
-                placeholder="Paste Base64, -----BEGIN PUBLIC KEY-----, or ssh-ed25519 ..."
+                placeholder="Paste the existing public key"
                 className="w-full p-3 rounded-lg border border-base-300 dark:border-base-700 bg-white dark:bg-base-950 font-mono text-xs text-base-900 dark:text-base-100"
               />
               {importError && <p className="text-xs text-red-600">{importError}</p>}
               {importedInfo && (
-                <p className="text-xs font-mono text-emerald-700 dark:text-emerald-300">
-                  Valid Ed25519 key · SHA-256: {formatFingerprint(importedInfo.fingerprint)}
+                <p className="text-xs text-emerald-700 dark:text-emerald-300">
+                  Public key is valid
                 </p>
               )}
             </div>
@@ -511,7 +500,7 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
       <Modal
         isOpen={Boolean(viewKeyTarget)}
         onClose={() => setViewKeyTarget(null)}
-        title={viewKeyTarget ? `${viewKeyTarget.cred.label || 'Agent Key'} — ${viewKeyTarget.agent.name}` : 'Agent Key'}
+        title={viewKeyTarget ? `${viewKeyTarget.cred.label || 'Agent key'}: ${viewKeyTarget.agent.name}` : 'Agent key'}
         size="lg"
         footer={
           <Button variant="outline" onClick={() => setViewKeyTarget(null)}>
@@ -524,24 +513,14 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <span className="text-xs font-medium text-base-500 dark:text-base-400">
-                  Base64 Public Key (canonical format)
+                  Public key
                 </span>
-                <CopyButton text={viewKeyTarget.cred.publicKey} label="Copy Base64" />
               </div>
-              <pre className="p-3 rounded-lg bg-base-50 dark:bg-base-950 border border-base-200 dark:border-base-800 font-mono text-xs break-all whitespace-pre-wrap">
-                {viewKeyTarget.cred.publicKey}
-              </pre>
-            </div>
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-xs font-medium text-base-500 dark:text-base-400">
-                  SPKI PEM Format
-                </span>
-                <CopyButton text={viewKeyTarget.cred.publicKeyPem} label="Copy PEM" />
-              </div>
-              <pre className="p-3 rounded-lg bg-base-50 dark:bg-base-950 border border-base-200 dark:border-base-800 font-mono text-xs break-all whitespace-pre-wrap">
-                {viewKeyTarget.cred.publicKeyPem}
-              </pre>
+              <SecretRevealRow
+                value={viewKeyTarget.cred.publicKey}
+                maskedValue="••••••••••••••••••••••••••••••••"
+                copyLabel="Copy public key"
+              />
             </div>
           </div>
         )}

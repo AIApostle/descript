@@ -11,7 +11,7 @@ export default function ProblemSection() {
     {
       title: 'Shared Static Secrets',
       traditional: 'Hardcoded API tokens in prompts or config files vulnerable to exfiltration.',
-      descript: 'Asymmetric Ed25519 keypairs. Private keys never leave the agent runtime.',
+      descript: 'Private keys stay with the agent. Only public keys are registered.',
     },
     {
       title: 'Ephemeral Session Amnesia',

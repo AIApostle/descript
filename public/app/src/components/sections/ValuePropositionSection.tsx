@@ -24,7 +24,7 @@ export default function ValuePropositionSection() {
     {
       icon: <KeyRound className="h-6 w-6" />,
       badge: 'Zero-Custody',
-      title: 'Ed25519 Cryptographic Trust',
+      title: 'Private-key security',
       description:
         'Private keys are generated and held exclusively by the agent host. Descript acts as an identity issuer and verification authority.',
       features: [

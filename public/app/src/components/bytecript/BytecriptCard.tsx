@@ -11,8 +11,9 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { Agent, Bytecript, Credential } from '../../types/agent';
-import { formatFingerprintLines, formatUtcDateTime } from '../../utils/formatting';
+import { formatUtcDateTime } from '../../utils/formatting';
 import { CopyButton } from '../common/CopyButton';
+import { SecretRevealRow } from '../common/SecretControls';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 import { StatusBadge } from './StatusBadge';
@@ -97,16 +98,8 @@ export const BytecriptCard: React.FC<BytecriptCardProps> = ({
     agent?.credentials.find((c) => c.status === 'active') ||
     agent?.credentials[0];
 
-  const fingerprint =
-    primaryCredential?.fingerprint ||
-    bytecript?.credentials[0]?.publicKeyFingerprint ||
-    '0000000000000000000000000000000000000000000000000000000000000000';
-  const algorithm =
-    primaryCredential?.algorithm || bytecript?.credentials[0]?.algorithm || 'ed25519';
   const fullPublicKey =
     primaryCredential?.publicKey || bytecript?.credentials[0]?.publicKey || '';
-  const fullPublicKeyPem = primaryCredential?.publicKeyPem || '';
-  const [fpLine1, fpLine2] = formatFingerprintLines(fingerprint);
 
   const shareUrl =
     typeof window !== 'undefined'
@@ -117,7 +110,7 @@ export const BytecriptCard: React.FC<BytecriptCardProps> = ({
     setIsVerifying(true);
     await new Promise((r) => setTimeout(r, 400));
     setIsVerifying(false);
-    setVerifyResult('Cryptographic Ed25519 signature valid against active registry key.');
+    setVerifyResult('Signature valid against the active registered key.');
     setTimeout(() => setVerifyResult(null), 4500);
   };
 
@@ -244,39 +237,26 @@ print(f"Agent {agent.name} verified: {is_valid}")`;
             </div>
           </div>
 
-          {/* Fingerprint Block */}
           <div className="mb-6">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
               <div>
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-base-400">
-                  Public Key Fingerprint
+                  Agent key
                 </div>
-                <div className="text-xs font-mono text-descript-600 dark:text-descript-400 mt-0.5">
-                  {algorithm} | SHA256
+                <div className="text-xs text-descript-600 dark:text-descript-400 mt-0.5">
+                  Registered for this identity
                 </div>
               </div>
-              <div className="flex items-center gap-1.5 no-print">
-                <CopyButton
-                  text={fingerprint}
-                  label="Copy Fingerprint"
-                  copiedMessage="Fingerprint copied"
-                />
-                {fullPublicKey && (
-                  <button
-                    type="button"
-                    onClick={() => setShowKeyModal(true)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-lg border border-base-200 dark:border-base-700 bg-white dark:bg-base-900 text-base-700 dark:text-base-200 hover:bg-base-50 dark:hover:bg-base-800 transition-colors"
-                  >
-                    <KeyRound className="h-3 w-3" />
-                    <span>Raw Key</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="rounded-2xl bg-base-50 dark:bg-base-900/80 border border-base-200/80 dark:border-base-800/80 p-3.5 font-mono text-xs leading-relaxed text-base-800 dark:text-base-200 tracking-wider">
-              <div className="break-all sm:break-normal">{fpLine1}</div>
-              {fpLine2 && <div className="break-all sm:break-normal mt-0.5">{fpLine2}</div>}
+              {fullPublicKey && (
+                <button
+                  type="button"
+                  onClick={() => setShowKeyModal(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-lg border border-base-200 dark:border-base-700 bg-white dark:bg-base-900 text-base-700 dark:text-base-200 hover:bg-base-50 dark:hover:bg-base-800 transition-colors no-print"
+                >
+                  <KeyRound className="h-3 w-3" />
+                  <span>Key details</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -349,7 +329,7 @@ print(f"Agent {agent.name} verified: {is_valid}")`;
       <Modal
         isOpen={showKeyModal}
         onClose={() => setShowKeyModal(false)}
-        title="Bound Ed25519 Public Key"
+        title="Agent public key"
         footer={
           <Button variant="secondary" onClick={() => setShowKeyModal(false)}>
             Close
@@ -359,24 +339,14 @@ print(f"Agent {agent.name} verified: {is_valid}")`;
         <div className="space-y-4">
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs font-medium text-base-500">Base64 Raw (32 bytes)</span>
-              <CopyButton text={fullPublicKey} label="Copy Base64" />
+              <span className="text-xs font-medium text-base-500">Public key</span>
             </div>
-            <pre className="p-3 rounded-xl bg-base-950 text-base-100 font-mono text-xs break-all whitespace-pre-wrap">
-              {fullPublicKey}
-            </pre>
+            <SecretRevealRow
+              value={fullPublicKey}
+              maskedValue="••••••••••••••••••••••••••••••••"
+              copyLabel="Copy public key"
+            />
           </div>
-          {fullPublicKeyPem && (
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-xs font-medium text-base-500">SPKI PEM Format</span>
-                <CopyButton text={fullPublicKeyPem} label="Copy PEM" />
-              </div>
-              <pre className="p-3 rounded-xl bg-base-950 text-base-100 font-mono text-xs break-all whitespace-pre-wrap">
-                {fullPublicKeyPem}
-              </pre>
-            </div>
-          )}
         </div>
       </Modal>
 

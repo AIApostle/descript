@@ -26,7 +26,7 @@ export default function CTASection() {
           </h2>
 
           <p className="text-base sm:text-lg text-base-300 leading-relaxed max-w-2xl mx-auto mb-10">
-            Generate Ed25519 keys, mint a persistent Bytecript identity passport, and start verifying
+            Create secure agent keys, issue a permanent Bytecript identity, and start verifying
             cross-service interactions.
           </p>
 

@@ -24,7 +24,6 @@ import { useKeyGeneration } from '../hooks/useKeyGeneration';
 import { networkService } from '../services/agentService';
 import type { Agent, ResidenceAvailability } from '../types/agent';
 import { downloadTextFile } from '../utils/download';
-import { formatFingerprint } from '../utils/formatting';
 import { validateAgentName, validateDescription } from '../utils/validators';
 
 type WizardStep = 'details' | 'choice' | 'generate' | 'import' | 'confirmed';
@@ -199,15 +198,15 @@ export default function RegisterAgentPage() {
   return (
     <DashboardLayout
       title="Register New Agent"
-      subtitle="Assign a persistent Agent ID and bind an Ed25519 public key."
+      subtitle="Create a permanent identity for your agent and add its key."
     >
       {/* Progress indicator */}
       <div className="max-w-3xl mx-auto mb-8">
         <div className="grid grid-cols-4 gap-2 text-xs font-medium">
           {[
             { num: 1, label: 'Agent Details' },
-            { num: 2, label: 'Keypair Setup' },
-            { num: 3, label: 'Credentials' },
+            { num: 2, label: 'Key Setup' },
+            { num: 3, label: 'Register Key' },
             { num: 4, label: 'Confirmation' },
           ].map((item) => (
             <div key={item.num} className="space-y-1.5">
@@ -430,7 +429,7 @@ export default function RegisterAgentPage() {
                   }
                   icon={<ArrowRight className="h-4 w-4" />}
                 >
-                  Continue to Keypair Setup
+                  Continue to Key Setup
                 </Button>
               </div>
             </form>
@@ -439,8 +438,8 @@ export default function RegisterAgentPage() {
 
         {step === 'choice' && (
           <Card
-            title="Agent Keypair Setup"
-            subtitle="How would you like to configure the Ed25519 credential for this agent?"
+            title="Set up an agent key"
+            subtitle="Create a new key, or use one already installed in your agent runtime."
           >
             <div className="grid sm:grid-cols-2 gap-4 mb-6">
               <button
@@ -457,12 +456,12 @@ export default function RegisterAgentPage() {
                   </span>
                 </div>
                 <h3 className="text-base font-semibold text-base-900 dark:text-white mb-2">
-                  Generate New Keypair
+                  Generate New Key
                 </h3>
                 <ul className="text-xs text-base-600 dark:text-base-300 space-y-1.5">
-                  <li>Ed25519 keypair generated locally in browser</li>
-                  <li>Private key shown once for .pem download</li>
-                  <li>Only public key transmitted to Descript</li>
+                  <li>Private key is created in your browser</li>
+                  <li>Save the private key before continuing</li>
+                  <li>Only the public key is sent to Descript</li>
                 </ul>
               </button>
 
@@ -475,13 +474,11 @@ export default function RegisterAgentPage() {
                   <Upload className="h-5 w-5" />
                 </div>
                 <h3 className="text-base font-semibold text-base-900 dark:text-white mb-2">
-                  Import Existing Public Key
+                  Use Existing Key
                 </h3>
-                <ul className="text-xs text-base-600 dark:text-base-300 space-y-1.5">
-                  <li>Use keys generated via Python SDK or KMS</li>
-                  <li>Accepts Base64, SPKI PEM, or OpenSSH</li>
-                  <li>You retain full custody of the private key</li>
-                </ul>
+                <p className="text-xs text-base-600 dark:text-base-300">
+                  Choose this only if the matching private key is already installed in your agent runtime.
+                </p>
               </button>
             </div>
 
@@ -497,8 +494,8 @@ export default function RegisterAgentPage() {
 
         {step === 'generate' && (
           <Card
-            title="Your Generated Ed25519 Private Key"
-            subtitle="Generated client-side via @noble/ed25519. Never stored on or sent to Descript servers."
+            title="Your private key"
+            subtitle="Created in your browser. It is never stored on or sent to Descript."
           >
             <div className="space-y-5">
               <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 flex items-start gap-3">
@@ -510,14 +507,14 @@ export default function RegisterAgentPage() {
 
               {isGenerating || !keypair ? (
                 <div className="py-10 text-center text-sm text-base-500">
-                  Generating cryptographic keypair...
+                  Creating your key...
                 </div>
               ) : (
                 <>
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                       <span className="text-xs font-medium text-base-600 dark:text-base-300">
-                        Private Key (PKCS#8 PEM)
+                        Private key
                       </span>
                       <div className="flex items-center gap-2">
                         <Button
@@ -540,10 +537,10 @@ export default function RegisterAgentPage() {
                               registrationData.agentName
                                 .toLowerCase()
                                 .replace(/[^a-z0-9]+/g, '-') || 'agent';
-                            downloadTextFile(`${slug}-ed25519-private.pem`, keypair.privateKeyPem);
+                            downloadTextFile(`${slug}-private-key.pem`, keypair.privateKeyPem);
                           }}
                         >
-                          Download .pem
+                          Download private key
                         </Button>
                       </div>
                     </div>
@@ -562,19 +559,14 @@ export default function RegisterAgentPage() {
                   <div className="rounded-xl bg-base-50 dark:bg-base-950 border border-base-200 dark:border-base-800 p-4 space-y-2">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <span className="text-xs font-medium text-base-500 dark:text-base-400">
-                        Public Key (registered on Descript)
+                        Public key
                       </span>
-                      <div className="flex items-center gap-2">
-                        <CopyButton text={keypair.publicKey} label="Copy Public Key" />
-                        <CopyButton text={keypair.publicKeyPem} label="Copy PEM" />
-                      </div>
                     </div>
-                    <div className="font-mono text-xs text-base-800 dark:text-base-200 break-all">
-                      {keypair.publicKey}
-                    </div>
-                    <div className="text-[11px] font-mono text-base-500 dark:text-base-400 pt-1">
-                      SHA256 Fingerprint: {formatFingerprint(keypair.fingerprint)}
-                    </div>
+                    <SecretRevealRow
+                      value={keypair.publicKey}
+                      maskedValue="••••••••••••••••••••••••••••••••"
+                      copyLabel="Copy public key"
+                    />
                   </div>
 
                   <label className="flex items-center gap-3 p-3.5 rounded-xl border border-base-200 dark:border-base-800 bg-base-50/70 dark:bg-base-950 cursor-pointer">
@@ -615,16 +607,10 @@ export default function RegisterAgentPage() {
 
         {step === 'import' && (
           <Card
-            title="Import Existing Public Key"
-            subtitle="Paste a Base64, SPKI PEM, or OpenSSH Ed25519 public key."
+            title="Use an existing key"
+            subtitle="Add the public key that matches the private key already installed in your agent runtime."
           >
             <div className="space-y-4">
-              <div className="p-3.5 rounded-xl bg-base-50 dark:bg-base-950 border border-base-200 dark:border-base-800 text-xs text-base-600 dark:text-base-300 space-y-1 font-mono">
-                <div>Base64: MCowBQYDK2VwAyEA... or 32-byte raw base64</div>
-                <div>PEM: -----BEGIN PUBLIC KEY----- ...</div>
-                <div>OpenSSH: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA...</div>
-              </div>
-
               <div>
                 <label
                   htmlFor="import-public-key"
@@ -641,7 +627,7 @@ export default function RegisterAgentPage() {
                     setValidatedImport(null);
                     setImportError(null);
                   }}
-                  placeholder="Paste your Ed25519 public key here..."
+                  placeholder="Paste your public key here"
                   className="w-full p-3.5 rounded-lg border border-base-300 dark:border-base-700 bg-white dark:bg-base-950 font-mono text-xs text-base-900 dark:text-base-100 outline-none focus:border-descript-500"
                 />
               </div>
@@ -653,19 +639,12 @@ export default function RegisterAgentPage() {
                 {validatedImport && (
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-identity-700 dark:text-identity-400">
                     <CheckCircle2 className="h-4 w-4" />
-                    Valid Ed25519 public key
+                    Public key is valid
                   </span>
                 )}
               </div>
 
               {importError && <p className="text-xs font-medium text-red-600 dark:text-red-400">{importError}</p>}
-
-              {validatedImport && (
-                <div className="p-3.5 rounded-xl bg-base-50 dark:bg-base-950 border border-base-200 dark:border-base-800 text-xs font-mono text-base-700 dark:text-base-300 break-all">
-                  <div>Algorithm: Ed25519</div>
-                  <div className="mt-1">Fingerprint: {formatFingerprint(validatedImport.fingerprint)}</div>
-                </div>
-              )}
 
               <div className="flex items-center justify-between pt-3">
                 <Button

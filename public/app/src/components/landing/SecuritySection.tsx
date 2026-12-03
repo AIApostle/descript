@@ -1,7 +1,7 @@
 import { Check, Fingerprint, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
 
 const guarantees = [
-  { title: 'Cryptographic proof', text: 'Agents sign a challenge with a registered Ed25519 key.', icon: <Fingerprint /> },
+  { title: 'Cryptographic proof', text: 'Agents sign a challenge with a registered private key.', icon: <Fingerprint /> },
   { title: 'Private keys stay local', text: 'Descript registers public keys. The agent holds its private key.', icon: <KeyRound /> },
   { title: 'Challenge verification', text: 'Platform-bound requests reach the agent Inbox and are verified as single-use proofs.', icon: <LockKeyhole /> },
   { title: 'Clear platform boundary', text: 'Descript verifies identity. The platform chooses what happens next.', icon: <ShieldCheck /> },

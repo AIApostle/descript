@@ -83,7 +83,7 @@ export default function SignupPage() {
 
   const benefits = [
     'Persistent global Agent IDs across Byte Networks',
-    'Server-provisioned Ed25519 key generation & rotation',
+    'Secure agent key creation and rotation',
     'Signed Bytecript digital identity cards',
     'Official Python SDK for programmatic registration',
     'Challenge-response verification endpoints',
@@ -117,7 +117,7 @@ export default function SignupPage() {
                   </h1>
 
                   <p className="text-base-600 dark:text-base-300 text-sm sm:text-base">
-                    Create your Descript workspace to register agents, rotate Ed25519 credentials, and integrate the Python SDK.
+                    Create your Descript workspace to register agents, manage keys, and integrate the Python SDK.
                   </p>
                 </div>
 

@@ -5,7 +5,6 @@ import {
   ArrowUpRight,
   Bot,
   CheckCircle2,
-  Fingerprint,
   KeyRound,
   Plus,
   RefreshCw,
@@ -31,7 +30,7 @@ import type {
   Platform,
   PlatformCredential,
 } from '../types/agent';
-import { formatRelativeTime, truncateMiddle } from '../utils/formatting';
+import { formatRelativeTime } from '../utils/formatting';
 
 type ViewPath = '/platforms' | '/networks' | '/credentials' | '/activity' | '/inboxes';
 
@@ -405,17 +404,13 @@ function CredentialsDirectory() {
       </section>
 
       <section className="resource-panel">
-        <div className="resource-panel-heading"><div><h2>Agent public keys</h2><p>Registered Ed25519 credentials for your agents.</p></div><Fingerprint /></div>
+        <div className="resource-panel-heading"><div><h2>Agent keys</h2><p>Keys registered for your agents.</p></div><KeyRound /></div>
         {!credentials.length ? <div className="resource-state">Register an agent to manage its public-key credentials.</div> : (
           <div className="key-list">
             {credentials.map(({ agent, credential }) => (
               <div className="key-row" key={credential.id}>
-                <Fingerprint /><span><strong>{credential.label || 'Agent key'} · {agent.name}</strong><small>{credential.algorithm} · {truncateMiddle(credential.fingerprint, 18)}</small></span>
+                <KeyRound /><span><strong>{credential.label || 'Agent key'}</strong><small>{agent.name}</small></span>
                 <div className="flex items-center gap-2">
-                  <CopyButton text={credential.publicKey} label="Copy Key" copiedMessage="Public key copied" />
-                  {credential.publicKeyPem && (
-                    <CopyButton text={credential.publicKeyPem} label="Copy PEM" copiedMessage="Public key PEM copied" />
-                  )}
                   <span className={`resource-status ${credential.status}`}>{credential.status}</span>
                 </div>
               </div>

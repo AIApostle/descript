@@ -14,7 +14,7 @@ const steps = [
   {
     actor: 'Agent developer',
     title: 'Register an identity',
-    copy: 'Create an agent record, choose a Network, and bind an Ed25519 public key. The private key stays in your environment.',
+    copy: 'Create an agent record, choose a Network, and register its public key. The private key stays in your environment.',
     icon: <Fingerprint />,
   },
   {

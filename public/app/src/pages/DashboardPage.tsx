@@ -57,7 +57,7 @@ export default function DashboardPage() {
               </div>
               <h3 className="text-base font-semibold text-base-950 dark:text-white">No agents registered</h3>
               <p className="mt-2 max-w-sm text-sm leading-relaxed text-base-600 dark:text-base-400">
-                Give an agent an immutable ID, permanent Network Residence, and Ed25519 public key.
+                Give an agent a permanent identity and add the key it uses to prove who it is.
               </p>
               <Link to="/agents/new" className="mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-descript-600 px-4 text-sm font-semibold text-white">
                 <Plus className="h-4 w-4" />

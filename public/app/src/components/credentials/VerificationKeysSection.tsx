@@ -9,8 +9,7 @@ import {
 import { verifyService } from '../../services/agentService';
 import type { Bytecript, BytecriptVerifyResult, IssuerInfo } from '../../types/agent';
 import { verifyBytecriptOffline } from '../../utils/crypto';
-import { formatFingerprint } from '../../utils/formatting';
-import { CopyButton } from '../common/CopyButton';
+import { SecretRevealRow } from '../common/SecretControls';
 import { Button } from '../ui/Button';
 
 interface VerificationKeysSectionProps {
@@ -103,40 +102,19 @@ export const VerificationKeysSection: React.FC<VerificationKeysSectionProps> = (
                 <span className="rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 px-2 py-0.5 text-[11px] font-medium">
                   Active Authority Key
                 </span>
-                <span className="rounded bg-base-100 dark:bg-base-800 px-2 py-0.5 font-mono text-[11px] uppercase text-base-700 dark:text-base-300">
-                  {issuer.algorithm}
-                </span>
-              </div>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-xs font-medium text-base-500 dark:text-base-400">SHA-256 Fingerprint</span>
-                <CopyButton text={issuer.fingerprint} label="Copy Fingerprint" />
-              </div>
-              <div className="rounded-lg border border-base-200 dark:border-base-800 bg-base-50 dark:bg-base-950 px-3 py-2 font-mono text-xs text-base-800 dark:text-base-200 break-all">
-                {formatFingerprint(issuer.fingerprint)}
               </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs font-medium text-base-500 dark:text-base-400">Base64 Public Key</span>
-                  <CopyButton text={issuer.publicKey} label="Copy Base64" />
+                  <span className="text-xs font-medium text-base-500 dark:text-base-400">Public key</span>
                 </div>
-                <pre className="rounded-lg border border-base-200 dark:border-base-800 bg-base-50 dark:bg-base-950 p-3 font-mono text-xs text-base-800 dark:text-base-200 break-all whitespace-pre-wrap">
-                  {issuer.publicKey}
-                </pre>
-              </div>
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs font-medium text-base-500 dark:text-base-400">SPKI PEM Public Key</span>
-                  <CopyButton text={issuer.publicKeyPem} label="Copy PEM" />
-                </div>
-                <pre className="rounded-lg border border-base-200 dark:border-base-800 bg-base-50 dark:bg-base-950 p-3 font-mono text-xs text-base-800 dark:text-base-200 break-all whitespace-pre-wrap">
-                  {issuer.publicKeyPem}
-                </pre>
+                <SecretRevealRow
+                  value={issuer.publicKey}
+                  maskedValue="••••••••••••••••••••••••••••••••"
+                  copyLabel="Copy public key"
+                />
               </div>
             </div>
           </div>
@@ -179,7 +157,7 @@ export const VerificationKeysSection: React.FC<VerificationKeysSectionProps> = (
                   <XCircle className="h-4 w-4 text-red-600" />
                 )}
                 <span>
-                  Offline Ed25519 signature check:{' '}
+                  Offline signature check:{' '}
                   <strong>{verifyOutcome.offlineValid ? 'Valid' : 'Invalid'}</strong>
                 </span>
               </div>

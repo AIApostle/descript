@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 const sequence = [
   { label: 'Platform requests a nonce', detail: 'Current challenge endpoint', from: 'platform' },
   { label: 'Descript returns a challenge', detail: 'Audience is supplied by the caller', from: 'descript' },
-  { label: 'Agent signs locally', detail: 'Ed25519 · private key stays local', from: 'agent' },
+  { label: 'Agent signs locally', detail: 'Private key stays with the agent', from: 'agent' },
   { label: 'Platform submits signed proof', detail: 'No platform credential binding yet', from: 'platform' },
   { label: 'Descript verifies the proof', detail: 'The platform applies its own permissions', from: 'descript' },
 ];

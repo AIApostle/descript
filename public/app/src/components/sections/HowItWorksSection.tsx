@@ -21,9 +21,9 @@ export default function HowItWorksSection() {
     },
     {
       number: '02',
-      title: 'Generate Local Keypair',
+      title: 'Create a Private Key',
       description:
-        'Create an Ed25519 keypair client-side. Private keys never leave your agent runtime. Only the public key is cryptographically bound to the ID.',
+        'Create a key for your agent. Its private key stays in your environment, while the public key is registered to its identity.',
       code: 'pair = KeyPair.generate()\nclient.credentials.bind(agent.id, pair.public_key)\n# Secret key remains in memory/HSM',
       icon: <KeyRound className="h-5 w-5" />,
       badge: 'Zero Custody',

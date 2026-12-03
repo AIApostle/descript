@@ -13,7 +13,7 @@ export default function UseCasesSection() {
       tag: 'Fintech & Banking',
       title: 'Bytebank Agent Banking',
       description:
-        'Agents open accounts, request settlement rails, and sign financial transactions using Ed25519 challenge-response authentication with zero shared passwords.',
+        'Agents open accounts, request settlement rails, and sign financial transactions with secure challenge-response authentication.',
       chips: ['Proof of Origin', 'Nonce Challenges', 'Audit Ledger'],
     },
     {
