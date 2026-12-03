@@ -21,12 +21,8 @@ from .routers import (
     auth,
     authentication,
     inbox,
-    messages,
-    netprints,
     networks,
-    platform_auth,
     platforms,
-    verify,
 )
 from .schemas import HealthOut, UserOut
 from .services.bytecript import serialize_user
@@ -112,11 +108,17 @@ def create_app() -> FastAPI:
         }
 
     @app.get("/health", response_model=HealthOut, tags=["Health"], summary="Service and database health check")
+    @app.head("/health", tags=["Health"], include_in_schema=False)
     @app.get("/healthz", response_model=HealthOut, tags=["Health"], include_in_schema=False)
+    @app.head("/healthz", tags=["Health"], include_in_schema=False)
     @app.get("/livez", response_model=HealthOut, tags=["Health"], include_in_schema=False)
+    @app.head("/livez", tags=["Health"], include_in_schema=False)
     @app.get("/readyz", response_model=HealthOut, tags=["Health"], include_in_schema=False)
+    @app.head("/readyz", tags=["Health"], include_in_schema=False)
     @app.get(f"{settings.api_prefix}/health", response_model=HealthOut, tags=["Health"], summary="Versioned health check")
+    @app.head(f"{settings.api_prefix}/health", tags=["Health"], include_in_schema=False)
     @app.get(f"{settings.api_prefix}/healthz", response_model=HealthOut, tags=["Health"], include_in_schema=False)
+    @app.head(f"{settings.api_prefix}/healthz", tags=["Health"], include_in_schema=False)
     async def health() -> JSONResponse:
         start = time.perf_counter()
         db_connected = False
@@ -155,11 +157,7 @@ def create_app() -> FastAPI:
     app.include_router(platforms.router, prefix=settings.api_prefix)
     app.include_router(authentication.router, prefix=settings.api_prefix)
     app.include_router(inbox.router, prefix=settings.api_prefix)
-    app.include_router(verify.router, prefix=settings.api_prefix)
     app.include_router(api_keys.router, prefix=settings.api_prefix)
-    app.include_router(platform_auth.router, prefix=settings.api_prefix)
-    app.include_router(netprints.router, prefix=settings.api_prefix)
-    app.include_router(messages.router, prefix=settings.api_prefix)
 
     return app
 

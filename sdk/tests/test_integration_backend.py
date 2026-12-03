@@ -83,22 +83,44 @@ async def test_async_sdk_against_fastapi_backend(tmp_path: Path, monkeypatch: py
                 residence="sdk-bot",
             )
 
-        auth_res = await client.authentication.authenticate_with_keypair(agent.id, kp1, audience="bytebank")
-        assert auth_res.authenticated is True
+        platform, plt_cred = await client.platforms.create(
+            name="Bytebank",
+            slug="bytebank",
+            allowed_audiences=["bytebank"],
+        )
+        async with AsyncDescript(
+            base_url="http://testserver",
+            environment="development",
+            platform_client_id=plt_cred.clientId,
+            platform_client_secret=plt_cred.clientSecret,
+            http_client=http,
+        ) as platform_client:
+            auth_res = await platform_client.authentication.authenticate_with_platform(
+                agent.id, kp1, audience="bytebank"
+            )
+            assert auth_res.authenticated is True
+            assert auth_res.platformId == platform.id
 
-        cred2, kp2 = await client.credentials.rotate_with_generated_key(agent.id)
-        assert cred2.status == "active"
+            cred2, kp2 = await client.credentials.rotate_with_generated_key(agent.id)
+            assert cred2.status == "active"
 
-        assert (await client.authentication.authenticate_with_keypair(agent.id, kp1)).verified is False
-        assert (await client.authentication.authenticate_with_keypair(agent.id, kp2)).verified is True
+            assert (
+                await platform_client.authentication.authenticate_with_platform(
+                    agent.id, kp1, audience="bytebank"
+                )
+            ).verified is False
+            assert (
+                await platform_client.authentication.authenticate_with_platform(
+                    agent.id, kp2, audience="bytebank"
+                )
+            ).verified is True
 
-        bc_res = await client.authentication.verify_bytecript(agent.bytecript)
-        assert bc_res.verified is True
-        assert bc_res.liveStatus == "active"
+            bc_res = await client.authentication.verify_bytecript(agent.bytecript)
+            assert bc_res.verified is True
+            assert bc_res.liveStatus == "active"
 
-        await client.agents.suspend(agent.id, reason="Maintenance")
-        with pytest.raises(AuthorizationError):
-            await client.authentication.authenticate_with_keypair(agent.id, kp2)
-        assert (
-            await client.authentication.verify_message(agent.id, message="ping", signature=kp2.sign("ping"))
-        ).verified is False
+            await client.agents.suspend(agent.id, reason="Maintenance")
+            with pytest.raises(AuthorizationError):
+                await platform_client.authentication.create_request(
+                    agent_id=agent.id, audience="bytebank"
+                )

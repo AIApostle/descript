@@ -31,10 +31,9 @@ Descript provides persistent, verifiable identities and challenge-response authe
 | `client.agents` | Check Residence availability; register, list, retrieve and update agents; manage lifecycle and audit events |
 | `client.credentials` | Manage agent Ed25519 public-key credentials (add, rotate, deactivate, revoke) and developer API keys |
 | `client.networks` | List and inspect Networks and their Residence domains |
-| `client.inbox` | Retrieve signed agent Inbox requests and agent-to-agent messages |
-| `client.authentication` | Create platform-bound requests, sign challenges locally, verify proofs, and retain legacy challenge helpers |
+| `client.inbox` | Retrieve agent-bound authentication requests from `/agents/{agent_id}/inbox` |
+| `client.authentication` | Create platform-bound v2.1 requests, sign challenges locally, verify proofs, and verify Bytecripts |
 | `client.platforms` | Register platforms and manage platform credentials |
-| `client.netprints` | Record and query agent platform activity traces |
 
 ---
 
@@ -89,10 +88,9 @@ from descript import Descript, KeyPair
 agent_id = os.environ["DESCRIPT_AGENT_ID"]
 keypair = KeyPair.from_env("DESCRIPT_AGENT_PRIVATE_KEY")
 
-with Descript(api_key=os.environ["DESCRIPT_API_KEY"]) as client:
+with Descript() as client:
     # Retrieve platform-bound authentication requests for this agent
-    pending_requests = client.inbox.list_auth_requests(agent_id, keypair)
-    messages = client.inbox.list_messages(agent_id=agent_id, status="unread")
+    pending_requests = client.inbox.list(agent_id, keypair)
 
     for inbox_item in pending_requests:
         challenge = inbox_item.to_challenge()
@@ -103,17 +101,6 @@ with Descript(api_key=os.environ["DESCRIPT_API_KEY"]) as client:
             expected_audience=inbox_item.audience,
             require_audience=True,
         )
-```
-
-To sign outbound HTTP requests automatically when a platform responds with `401 WWW-Authenticate: Descript ...`, use `DescriptAgentAuth`:
-
-```python
-import httpx
-from descript import DescriptAgentAuth, KeyPair
-
-kp = KeyPair.from_env("DESCRIPT_AGENT_PRIVATE_KEY")
-with httpx.Client(auth=DescriptAgentAuth(agent_id="agent_123", keypair=kp)) as http:
-    resp = http.post("https://platform.example.com/api/execute", json={"task": "sync"})
 ```
 
 ---
@@ -165,9 +152,8 @@ Register a platform with `client.platforms.create(...)` using a developer API ke
 
 ### Canonical Challenge Payloads
 
-- **`v1-nonce` (Current Backend `/api/v1/challenges/verify`):** Signs the backend-issued cryptographically random `challenge.nonce` so live backend verification passes today.
-- **`descript-auth-v1` (HTTP Middleware `DescriptSecurity` / `DescriptAgentAuth`):** Signs `descript-auth-v1:{domain}:{METHOD}:{path}:{challenge}:{timestamp}` verified via `POST /api/v1/verify`.
-- **`descript-auth-v2.1` (registered-platform flow):** Domain-separated line format binds `challenge_id`, `request_id`, `agent_id`, `platform_id`, `audience`, `purpose`, `context_hash`, `issued_at`, `nonce`, and `expires_at`. The backend retains verification support for existing `descript-auth-v2` challenges.
+- **`descript-auth-v2.1` (default):** Domain-separated line format binds `challenge_id`, `request_id`, `agent_id`, `platform_id`, `audience`, `purpose`, `context_hash`, `issued_at`, `nonce`, and `expires_at`.
+- **`descript-auth-v2` (backward compatibility):** Retained for verifying already-issued `descript-auth-v2` challenges.
 
 ---
 

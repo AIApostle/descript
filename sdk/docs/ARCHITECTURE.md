@@ -13,7 +13,6 @@
    - Register a platform and manage its server-side credentials (`client.platforms`).
    - Initiate short-lived, platform-bound challenges (`client.authentication.create_request`).
    - Submit signed proofs to Descript for verification (`client.authentication.verify`).
-   - Verify HTTP agent requests (`DescriptSecurity`, `DescriptAgentAuth`) and OTP / `dat_` session tokens.
    - Maintain strict separation between **authentication** (verified by Descript) and **authorization / sessions** (owned by the platform).
 
 Both synchronous (`Descript`) and asynchronous (`AsyncDescript`) clients mirror identical resource topologies and typed Pydantic v2 models.
@@ -28,7 +27,7 @@ src/descript/
 ├── py.typed                  # PEP 561 type marker
 ├── config.py                 # DescriptConfig, environment validation, URL resolution
 ├── exceptions.py             # DescriptError hierarchy & secret redaction helpers
-├── client.py                 # Descript & AsyncDescript entrypoints (+ legacy aliases)
+├── client.py                 # Descript & AsyncDescript entrypoints
 ├── cli.py                    # `descript` CLI (`health`, `keygen`, `lookup`, `verify-bytecript`)
 ├── transport/
 │   └── http.py               # HTTPX SyncTransport / AsyncTransport (pooling, timeouts, retries, request IDs)
@@ -39,10 +38,10 @@ src/descript/
 ├── models/
 │   ├── agent.py              # Agent, Bytecript, AuditEvent
 │   ├── auth.py               # User, AuthSession
-│   ├── authentication.py     # Challenge, AuthenticationProof, VerificationResult, OTP models
+│   ├── authentication.py     # Challenge, AuthenticationProof, VerificationResult
 │   ├── credentials.py        # Credential, ApiKey, PlatformCredential
-│   ├── inbox.py              # InboxMessage, PendingAuthRequest
-│   ├── network.py            # ByteNetwork, HealthStatus, Netprint
+│   ├── inbox.py              # AgentInboxRequest
+│   ├── network.py            # ByteNetwork, HealthStatus
 │   ├── platform.py           # Platform
 │   └── residence.py          # normalize_residence(), format_agent_address(), ResidenceAvailability
 ├── authentication/
@@ -51,17 +50,13 @@ src/descript/
 │   ├── verification.py       # Pre-submit validation & local signature checks
 │   └── client.py             # SyncAuthenticationResource & AsyncAuthenticationResource
 ├── inbox/
-│   ├── models.py             # Re-exports InboxMessage, PendingAuthRequest
+│   ├── models.py             # Re-exports AgentInboxRequest
 │   └── client.py             # SyncInboxResource & AsyncInboxResource
 ├── agents.py                 # SyncAgentsResource & AsyncAgentsResource (enforces immutable residence/network)
 ├── auth.py                   # SyncAuthResource & AsyncAuthResource
 ├── credentials.py            # SyncCredentialsResource & AsyncCredentialsResource
-├── netprints.py              # SyncNetprintsResource & AsyncNetprintsResource
 ├── networks.py               # SyncNetworksResource & AsyncNetworksResource
-├── platforms.py              # SyncPlatformsResource & AsyncPlatformsResource
-├── security.py               # DescriptSecurity HTTP endpoint guard
-├── agent_auth.py             # DescriptAgentAuth (httpx.Auth 401 handler)
-└── a2a.py                    # DescriptA2A mutual peer handshake
+└── platforms.py              # SyncPlatformsResource & AsyncPlatformsResource
 ```
 
 ---

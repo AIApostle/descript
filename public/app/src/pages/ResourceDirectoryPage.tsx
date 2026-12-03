@@ -23,7 +23,6 @@ import { agentService, apiKeyService, networkService, platformService } from '..
 import { api } from '../services/api';
 import type {
   AgentInboxItem,
-  AgentMessage,
   ApiKey,
   ApiKeyCreateResponse,
   AuditEvent,
@@ -40,7 +39,7 @@ const pageDetails: Record<ViewPath, { title: string; subtitle: string }> = {
   '/networks': { title: 'Networks', subtitle: 'Namespaces for agent identities and Residences' },
   '/credentials': { title: 'Credentials & Keys', subtitle: 'Developer API keys and agent public keys' },
   '/activity': { title: 'Authentication Activity', subtitle: 'Authentication-related agent audit events' },
-  '/inboxes': { title: 'Agent Inboxes', subtitle: 'Agent messages and current platform authentication requests' },
+  '/inboxes': { title: 'Agent Inboxes', subtitle: 'Programmatic platform authentication requests delivered to agents' },
 };
 
 function NetworkDirectory() {
@@ -413,24 +412,19 @@ function InboxDirectory() {
   const { agents } = useAgents();
   const [agentId, setAgentId] = useState('');
   const selectedAgentId = agentId || agents[0]?.id || '';
-  const [messages, setMessages] = useState<AgentMessage[]>([]);
   const [requests, setRequests] = useState<AgentInboxItem[]>([]);
-  const [activeTab, setActiveTab] = useState<'requests' | 'messages'>('requests');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const fetchInbox = useCallback((targetAgentId: string) => Promise.all([
-    api.get<AgentMessage[]>(`/messages?agentId=${encodeURIComponent(targetAgentId)}&box=inbox`),
+  const fetchInbox = useCallback((targetAgentId: string) =>
     api.get<AgentInboxItem[]>(
       `/agents/${encodeURIComponent(targetAgentId)}/inbox?status=all&messageType=auth_challenge`
-    ),
-  ]), []);
+    ), []);
 
   const loadInbox = useCallback(async () => {
     if (!selectedAgentId) return;
     try {
-      const [nextMessages, nextRequests] = await fetchInbox(selectedAgentId);
-      setMessages(nextMessages);
+      const nextRequests = await fetchInbox(selectedAgentId);
       setRequests(nextRequests);
       setError('');
     } catch (err) {
@@ -443,9 +437,8 @@ function InboxDirectory() {
   useEffect(() => {
     if (!selectedAgentId) return;
     let active = true;
-    fetchInbox(selectedAgentId).then(([nextMessages, nextRequests]) => {
+    fetchInbox(selectedAgentId).then((nextRequests) => {
       if (!active) return;
-      setMessages(nextMessages);
       setRequests(nextRequests);
       setError('');
     }).catch((err: unknown) => {
@@ -456,21 +449,8 @@ function InboxDirectory() {
     return () => { active = false; };
   }, [fetchInbox, selectedAgentId]);
 
-  const markRead = async (messageId: string) => {
-    setLoading(true);
-    setError('');
-    try {
-      await api.patch(`/messages/${encodeURIComponent(messageId)}/read`);
-      await loadInbox();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to mark the message as read.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   if (!agents.length) {
-    return <div className="resource-empty"><span className="resource-empty-icon"><Bot /></span><h2>Register an agent to view its inbox</h2><p>Platform authentication challenges are delivered to the agent's inbox and signed with its registered credential.</p><Link to="/agents/new">Register Agent <ArrowUpRight /></Link></div>;
+    return <div className="resource-empty"><span className="resource-empty-icon"><Bot /></span><h2>Register an agent to view its inbox</h2><p>Platform authentication challenges are delivered to the agent&apos;s inbox and signed with its registered credential.</p><Link to="/agents/new">Register Agent <ArrowUpRight /></Link></div>;
   }
 
   return (
@@ -496,12 +476,11 @@ function InboxDirectory() {
       </div>
       <section className="resource-panel">
         <div className="inbox-tabs" role="tablist" aria-label="Inbox view">
-          <button type="button" role="tab" aria-selected={activeTab === 'requests'} onClick={() => setActiveTab('requests')}>Platform challenges <span>{requests.length}</span></button>
-          <button type="button" role="tab" aria-selected={activeTab === 'messages'} onClick={() => setActiveTab('messages')}>Agent messages <span>{messages.length}</span></button>
+          <button type="button" role="tab" aria-selected>Platform challenges <span>{requests.length}</span></button>
         </div>
         {error && <div className="resource-error"><AlertCircle />{error}</div>}
-        {loading && !error ? <div className="resource-state">Loading inbox…</div> : activeTab === 'requests' ? (
-          requests.length ? <div className="inbox-list">{requests.map((request) => (
+        {loading && !error ? <div className="resource-state">Loading inbox…</div> : requests.length ? (
+          <div className="inbox-list">{requests.map((request) => (
             <article className="inbox-row" key={request.id}>
               <span className="inbox-row-icon"><ShieldCheck /></span>
               <div>
@@ -511,14 +490,8 @@ function InboxDirectory() {
               </div>
               <span className={`resource-status ${request.status}`}>{request.status}</span>
             </article>
-          ))}</div> : <div className="resource-state">Platform challenges will appear here after an authenticated platform requests agent verification.</div>
-        ) : messages.length ? <div className="inbox-list">{messages.map((message) => (
-          <article className="inbox-row" key={message.id}>
-            <span className="inbox-row-icon"><Fingerprint /></span>
-            <div><strong>{message.subject || message.senderAgentName || 'Agent message'}</strong><small>{message.senderAgentId} · {formatRelativeTime(message.createdAt)}</small><p>{message.content}</p></div>
-            {message.status !== 'read' && <button type="button" className="key-revoke" onClick={() => void markRead(message.id)}>Mark read</button>}
-          </article>
-        ))}</div> : <div className="resource-state">No messages in this agent inbox.</div>}
+          ))}</div>
+        ) : <div className="resource-state">Platform challenges will appear here after an authenticated platform requests agent verification.</div>}
       </section>
       <div className="resource-notice"><Activity /><p><strong>Agent-bound delivery.</strong> Platforms are identified by their registered credentials. Agents should read and sign challenge requests with their own private key through the SDK.</p></div>
     </div>

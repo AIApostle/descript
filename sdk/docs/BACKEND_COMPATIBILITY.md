@@ -40,15 +40,14 @@ The v2.1 canonical signed payload binds the challenge ID, request ID, agent ID, 
 
 Agent Inbox access is bound to the requested agent and requires the corresponding signing key. Inbox items expose the registered platform identity and audience so the runtime can decide whether to sign. Authentication confirms identity and proof of control; it does not grant application authorization.
 
-## Compatibility helpers and legacy routes
+## Public identity and Bytecript verification
 
-The SDK retains the direct nonce challenge helpers for compatibility:
+| SDK operation | Backend route | Behavior |
+|---|---|---|
+| `client.authentication.get_issuer()` | `GET /issuer` | Returns Descript's public Ed25519 issuer metadata for Bytecript verification. |
+| `client.authentication.verify_bytecript(...)` | `POST /verify/bytecript` | Verifies an agent's Bytecript signature and optionally checks live agent directory status. |
 
-- `client.authentication.create_challenge(...)` calls `POST /challenges`.
-- `client.authentication.verify_challenge(...)` calls `POST /challenges/verify`.
-- `client.authentication.authenticate_with_keypair(...)` combines those legacy operations.
-
-The registered-platform flow is recommended for platform integrations because it binds the caller identity and audience, records request context, and delivers the challenge to the agent Inbox. Existing platform OTP/code endpoints and generic agent-to-agent messaging remain separate compatibility features; they are not substitutes for the v2.1 challenge flow.
+Production backend URL: `https://descript-ffch.onrender.com` (health checks: `GET`/`HEAD /health` and `/api/v1/health`).
 
 ## Deployment notes
 

@@ -96,7 +96,7 @@ def test_transport_request_id_and_idempotent_retries():
                     "timestamp": "2026-12-02T12:00:00Z",
                 },
             )
-        if request.url.path == "/api/v1/challenges":
+        if request.url.path == "/api/v1/authentication/requests":
             if request.headers.get("Idempotency-Key"):
                 attempts["post_idempotent"] += 1
                 if attempts["post_idempotent"] == 1:
@@ -105,9 +105,15 @@ def test_transport_request_id_and_idempotent_retries():
                     201,
                     json={
                         "challengeId": "chg_1",
+                        "requestId": "req_1",
                         "agentId": "agent_1",
-                        "nonce": "nonce_1",
+                        "platformId": "plt_1",
+                        "platformName": "DemoBank",
                         "audience": "demobank",
+                        "purpose": "authentication",
+                        "nonce": "nonce_1",
+                        "protocolVersion": "descript-auth-v2.1",
+                        "issuedAt": "2026-12-02T12:00:00Z",
                         "expiresAt": "2099-01-01T00:00:00Z",
                     },
                 )
@@ -118,6 +124,8 @@ def test_transport_request_id_and_idempotent_retries():
     http = httpx.Client(base_url="http://testserver", transport=httpx.MockTransport(handler))
     with Descript(
         api_key="dsc_test",
+        platform_client_id="dsc_plt_1",
+        platform_client_secret="dsc_sec_1",
         base_url="http://testserver",
         environment="development",
         max_retries=2,
@@ -130,13 +138,13 @@ def test_transport_request_id_and_idempotent_retries():
 
         # Un-keyed POST MUST NOT retry automatically
         with pytest.raises(APIError) as exc_info:
-            client.authentication.create_challenge(agent_id="agent_1", audience="demobank")
+            client.authentication.create_request(agent_id="agent_1", audience="demobank")
         assert exc_info.value.status_code == 502
         assert attempts["post_unkeyed"] == 1
 
         # Keyed POST with Idempotency-Key retries safely
-        ch = client.authentication.create_challenge(
-            "agent_1",
+        ch = client.authentication.create_request(
+            agent_id="agent_1",
             audience="demobank",
             idempotency_key="idem-req-1",
         )

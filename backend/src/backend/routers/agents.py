@@ -17,6 +17,7 @@ from ..crypto import (
     public_key_fingerprint,
     public_key_to_base64,
     public_key_to_pem,
+    verify_bytecript_signature,
 )
 from ..database import get_db
 from ..models import Agent, AuditEvent, ByteNetwork, Credential, ResidenceReservation
@@ -28,16 +29,20 @@ from ..schemas import (
     AgentUpdateRequest,
     AuditEventOut,
     BytecriptOut,
+    BytecriptVerifyRequest,
+    BytecriptVerifyResultOut,
     CredentialCreateRequest,
     CredentialOut,
     CredentialRevokeRequest,
     CredentialStandaloneCreateRequest,
     CredentialUpdateRequest,
+    IssuerInfoOut,
     PublicAgentOut,
     ServerKeypairProvisionOut,
 )
 from ..services.bytecript import (
     build_bytecript,
+    get_issuer_info,
     serialize_agent,
     serialize_audit_event,
     serialize_credential,
@@ -554,6 +559,83 @@ async def get_agent_bytecript(
 ) -> BytecriptOut:
     agent = await _get_owned_agent(agent_id, actor, db)
     return build_bytecript(agent, owner=actor.user)
+
+
+@router.get("/issuer", response_model=IssuerInfoOut)
+async def issuer_info() -> IssuerInfoOut:
+    return get_issuer_info()
+
+
+@router.get("/public/agents/{agent_id}", response_model=PublicAgentOut)
+async def get_public_agent(agent_id: str, db: AsyncSession = Depends(get_db)) -> PublicAgentOut:
+    stmt = (
+        select(Agent)
+        .where(Agent.id == agent_id)
+        .options(selectinload(Agent.credentials), selectinload(Agent.owner))
+    )
+    agent = (await db.execute(stmt)).scalar_one_or_none()
+    if agent is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"error": "AGENT_NOT_FOUND", "message": f"Agent '{agent_id}' not found"},
+        )
+    return serialize_public_agent(agent, owner=agent.owner)
+
+
+@router.post("/verify/bytecript", response_model=BytecriptVerifyResultOut)
+async def verify_bytecript(
+    payload: BytecriptVerifyRequest,
+    db: AsyncSession = Depends(get_db),
+) -> BytecriptVerifyResultOut:
+    now = datetime.now(UTC)
+    issuer = get_issuer_info()
+    sig_valid = verify_bytecript_signature(payload.bytecript, issuer.publicKey)
+    agent_id = payload.bytecript.get("agentId")
+
+    live_status: str | None = None
+    reason: str | None = None
+
+    if not sig_valid:
+        reason = "Bytecript issuer signature is invalid or tampered"
+
+    if payload.checkLiveStatus and isinstance(agent_id, str) and agent_id:
+        stmt = (
+            select(Agent)
+            .where(Agent.id == agent_id)
+            .options(selectinload(Agent.credentials), selectinload(Agent.owner))
+        )
+        agent = (await db.execute(stmt)).scalar_one_or_none()
+        if agent is None:
+            live_status = "unknown"
+            if sig_valid:
+                reason = "Signature valid, but agent ID was not found in directory"
+            return BytecriptVerifyResultOut(
+                verified=False,
+                signatureValid=sig_valid,
+                liveStatus=live_status,
+                agentId=agent_id,
+                reason=reason,
+                verifiedAt=now,
+            )
+        live_status = agent.status
+        if agent.status != "active":
+            return BytecriptVerifyResultOut(
+                verified=False,
+                signatureValid=sig_valid,
+                liveStatus=live_status,
+                agentId=agent_id,
+                reason=f"Agent live status is '{agent.status}'",
+                verifiedAt=now,
+            )
+
+    return BytecriptVerifyResultOut(
+        verified=sig_valid,
+        signatureValid=sig_valid,
+        liveStatus=live_status,
+        agentId=agent_id if isinstance(agent_id, str) else None,
+        reason=reason,
+        verifiedAt=now,
+    )
 
 
 @router.get("/agents/{agent_id}/audit", response_model=list[AuditEventOut])

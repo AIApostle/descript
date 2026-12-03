@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { CheckCircle2, KeyRound, ShieldCheck, Sparkles, XCircle } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useNotification } from '../../context/NotificationContext';
-import { verifyService } from '../../services/agentService';
-import type { ChallengeResponse, VerificationResult } from '../../types/agent';
-import { signWithPrivateKey } from '../../utils/crypto';
+import { authenticationService } from '../../services/agentService';
+import type { AuthenticationRequest, AuthenticationVerifyResult } from '../../types/agent';
+import { buildCanonicalChallengePayloadV21, signChallengeV21 } from '../../utils/crypto';
 import { CopyButton } from '../common/CopyButton';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -15,24 +16,38 @@ interface ChallengeTesterProps {
 
 export const ChallengeTester: React.FC<ChallengeTesterProps> = ({ agentId, onVerified }) => {
   const { showToast } = useNotification();
-  const [audience, setAudience] = useState('bytebank');
-  const [challenge, setChallenge] = useState<ChallengeResponse | null>(null);
+  const [clientId, setClientId] = useState('');
+  const [clientSecret, setClientSecret] = useState('');
+  const [audience, setAudience] = useState('demobank');
+  const [purpose, setPurpose] = useState('account_access');
+  const [challenge, setChallenge] = useState<AuthenticationRequest | null>(null);
   const [privateKeyInput, setPrivateKeyInput] = useState('');
   const [signatureInput, setSignatureInput] = useState('');
   const [loadingChallenge, setLoadingChallenge] = useState(false);
   const [verifying, setVerifying] = useState(false);
-  const [result, setResult] = useState<VerificationResult | null>(null);
+  const [result, setResult] = useState<AuthenticationVerifyResult | null>(null);
 
   const handleIssueChallenge = async () => {
+    if (!clientId.trim() || !clientSecret.trim()) {
+      showToast('Enter a registered Platform Client ID and Client Secret first', 'warning');
+      return;
+    }
     setLoadingChallenge(true);
     setResult(null);
     setSignatureInput('');
     try {
-      const chg = await verifyService.createChallenge(agentId, audience.trim() || 'external-service');
+      const chg = await authenticationService.createRequest(
+        { clientId: clientId.trim(), clientSecret: clientSecret.trim() },
+        {
+          agentId,
+          audience: audience.trim() || 'demobank',
+          purpose: purpose.trim() || 'account_access',
+        }
+      );
       setChallenge(chg);
-      showToast('Challenge nonce issued', 'info');
+      showToast('Platform-bound v2.1 challenge delivered to agent Inbox', 'info');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to issue challenge', 'error');
+      showToast(err instanceof Error ? err.message : 'Unable to create authentication request', 'error');
     } finally {
       setLoadingChallenge(false);
     }
@@ -41,23 +56,34 @@ export const ChallengeTester: React.FC<ChallengeTesterProps> = ({ agentId, onVer
   const handleSignLocally = async () => {
     if (!challenge || !privateKeyInput.trim()) return;
     try {
-      const sig = await signWithPrivateKey(privateKeyInput, challenge.nonce);
+      const sig = await signChallengeV21(privateKeyInput, challenge);
       setSignatureInput(sig);
-      showToast('Signed nonce locally in browser (private key never sent)', 'success');
+      showToast('Signed canonical v2.1 challenge locally in browser (private key never sent)', 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to sign with private key', 'error');
     }
   };
 
   const handleVerifyChallenge = async () => {
-    if (!challenge || !signatureInput.trim()) return;
+    if (!challenge || !signatureInput.trim() || !clientId.trim() || !clientSecret.trim()) return;
     setVerifying(true);
     try {
-      const res = await verifyService.verifyChallenge({
-        agentId,
-        challengeId: challenge.challengeId,
-        signature: signatureInput.trim(),
-      });
+      const res = await authenticationService.verify(
+        { clientId: clientId.trim(), clientSecret: clientSecret.trim() },
+        {
+          challengeId: challenge.challengeId,
+          requestId: challenge.requestId,
+          agentId,
+          platformId: challenge.platformId,
+          audience: challenge.audience,
+          purpose: challenge.purpose,
+          contextHash: challenge.contextHash ?? null,
+          issuedAt: challenge.issuedAt,
+          nonce: challenge.nonce,
+          protocolVersion: challenge.protocolVersion,
+          signature: signatureInput.trim(),
+        }
+      );
       setResult(res);
       if (res.verified && onVerified) {
         await onVerified();
@@ -71,29 +97,77 @@ export const ChallengeTester: React.FC<ChallengeTesterProps> = ({ agentId, onVer
 
   return (
     <Card
-      title="Challenge-Response Authentication Lab"
-      subtitle="Simulate how an external service like Bytebank authenticates this agent."
+      title="Platform Challenge-Response Authentication Lab (v2.1)"
+      subtitle="Simulate how a registered platform authenticates this agent via /authentication/requests and /authentication/verify."
     >
       <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row gap-3 items-end">
-          <div className="flex-1 w-full">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
             <label className="block text-xs font-medium text-base-700 dark:text-base-300 mb-1.5">
-              Relying Service Audience
+              Platform Client ID
+            </label>
+            <input
+              type="text"
+              value={clientId}
+              onChange={(e) => setClientId(e.target.value)}
+              placeholder="dsc_plt_..."
+              className="w-full px-3.5 py-2 rounded-lg border border-base-300 dark:border-base-700 bg-white dark:bg-base-950 font-mono text-xs text-base-900 dark:text-base-100"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-base-700 dark:text-base-300 mb-1.5">
+              Platform Client Secret (kept in memory only)
+            </label>
+            <input
+              type="password"
+              value={clientSecret}
+              onChange={(e) => setClientSecret(e.target.value)}
+              placeholder="dsc_sec_..."
+              className="w-full px-3.5 py-2 rounded-lg border border-base-300 dark:border-base-700 bg-white dark:bg-base-950 font-mono text-xs text-base-900 dark:text-base-100"
+            />
+          </div>
+        </div>
+
+        <p className="text-xs text-base-500 dark:text-base-400">
+          Need platform credentials? Create or rotate a platform in{' '}
+          <Link to="/platforms" className="text-descript-600 dark:text-descript-400 underline">
+            Platforms
+          </Link>
+          .
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+          <div>
+            <label className="block text-xs font-medium text-base-700 dark:text-base-300 mb-1.5">
+              Audience
             </label>
             <input
               type="text"
               value={audience}
               onChange={(e) => setAudience(e.target.value)}
-              placeholder="bytebank"
+              placeholder="demobank"
+              className="w-full px-3.5 py-2 rounded-lg border border-base-300 dark:border-base-700 bg-white dark:bg-base-950 text-sm text-base-900 dark:text-base-100"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-base-700 dark:text-base-300 mb-1.5">
+              Purpose
+            </label>
+            <input
+              type="text"
+              value={purpose}
+              onChange={(e) => setPurpose(e.target.value)}
+              placeholder="account_access"
               className="w-full px-3.5 py-2 rounded-lg border border-base-300 dark:border-base-700 bg-white dark:bg-base-950 text-sm text-base-900 dark:text-base-100"
             />
           </div>
           <Button
             loading={loadingChallenge}
+            disabled={!clientId.trim() || !clientSecret.trim()}
             onClick={handleIssueChallenge}
             icon={<Sparkles className="h-4 w-4" />}
           >
-            Issue Challenge Nonce
+            Create Auth Request
           </Button>
         </div>
 
@@ -102,13 +176,13 @@ export const ChallengeTester: React.FC<ChallengeTesterProps> = ({ agentId, onVer
             <div>
               <div className="flex items-center justify-between mb-1">
                 <span className="text-xs font-medium text-base-500 dark:text-base-400">
-                  Challenge Nonce (sign this string with your Ed25519 private key)
+                  Canonical v2.1 Challenge Payload ({challenge.platformName} · {challenge.requestId})
                 </span>
-                <CopyButton text={challenge.nonce} label="Copy Nonce" />
+                <CopyButton text={buildCanonicalChallengePayloadV21(challenge)} label="Copy Payload" />
               </div>
-              <div className="p-2.5 rounded-lg bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 font-mono text-xs break-all text-base-800 dark:text-base-200">
-                {challenge.nonce}
-              </div>
+              <pre className="p-2.5 rounded-lg bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 font-mono text-xs whitespace-pre-wrap break-all text-base-800 dark:text-base-200">
+                {buildCanonicalChallengePayloadV21(challenge)}
+              </pre>
             </div>
 
             <div className="space-y-2">
@@ -119,7 +193,7 @@ export const ChallengeTester: React.FC<ChallengeTesterProps> = ({ agentId, onVer
                 rows={3}
                 value={privateKeyInput}
                 onChange={(e) => setPrivateKeyInput(e.target.value)}
-                placeholder="Paste private key PEM or base64 to sign nonce locally (stays in browser memory)"
+                placeholder="Paste private key PEM or base64 to sign v2.1 payload locally (stays in browser memory)"
                 className="w-full p-2.5 rounded-lg border border-base-300 dark:border-base-700 bg-white dark:bg-base-900 font-mono text-xs text-base-900 dark:text-base-100"
               />
               <Button
@@ -129,19 +203,19 @@ export const ChallengeTester: React.FC<ChallengeTesterProps> = ({ agentId, onVer
                 icon={<KeyRound className="h-3.5 w-3.5" />}
                 onClick={handleSignLocally}
               >
-                Sign Nonce Locally
+                Sign v2.1 Challenge Locally
               </Button>
             </div>
 
             <div>
               <label className="block text-xs font-medium text-base-700 dark:text-base-300 mb-1.5">
-                Signature (Hex or Base64)
+                Signature (Base64 or Hex)
               </label>
               <textarea
                 rows={2}
                 value={signatureInput}
                 onChange={(e) => setSignatureInput(e.target.value)}
-                placeholder="Paste Ed25519 signature of the challenge nonce..."
+                placeholder="Paste Ed25519 signature of the canonical payload..."
                 className="w-full p-2.5 rounded-lg border border-base-300 dark:border-base-700 bg-white dark:bg-base-900 font-mono text-xs text-base-900 dark:text-base-100"
               />
             </div>
@@ -153,7 +227,7 @@ export const ChallengeTester: React.FC<ChallengeTesterProps> = ({ agentId, onVer
               icon={<ShieldCheck className="h-4 w-4" />}
               onClick={handleVerifyChallenge}
             >
-              Verify Challenge Response
+              Verify Proof
             </Button>
           </div>
         )}
@@ -177,7 +251,7 @@ export const ChallengeTester: React.FC<ChallengeTesterProps> = ({ agentId, onVer
               </div>
               <div className="text-base-600 dark:text-base-300">
                 {result.verified
-                  ? `Matched active credential ${result.credentialId} (${result.fingerprint?.slice(0, 16)}...)`
+                  ? `Matched active credential ${result.credentialId} (${result.fingerprint?.slice(0, 16)}...) for audience '${result.audience}'`
                   : result.reason}
               </div>
             </div>

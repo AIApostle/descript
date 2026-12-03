@@ -275,44 +275,6 @@ class AuditEventOut(BaseModel):
     createdAt: datetime
 
 
-class ChallengeCreateRequest(BaseModel):
-    agentId: str
-    audience: str | None = Field(default="external-service", max_length=128)
-
-
-class ChallengeOut(BaseModel):
-    challengeId: str
-    agentId: str
-    nonce: str
-    audience: str | None = None
-    expiresAt: datetime
-
-
-class ChallengeVerifyRequest(BaseModel):
-    challengeId: str | None = None
-    agentId: str
-    nonce: str | None = None
-    signature: str
-
-
-class MessageVerifyRequest(BaseModel):
-    agentId: str
-    message: str
-    signature: str
-
-
-class VerificationResultOut(BaseModel):
-    verified: bool
-    agentId: str
-    agentName: str | None = None
-    status: str | None = None
-    credentialId: str | None = None
-    fingerprint: str | None = None
-    byteNetwork: str | None = None
-    reason: str | None = None
-    verifiedAt: datetime
-
-
 class BytecriptVerifyRequest(BaseModel):
     bytecript: dict[str, Any]
     checkLiveStatus: bool = True
@@ -355,135 +317,6 @@ class ApiKeyCreateResponse(ApiKeyOut):
     secret: str
 
 
-class PlatformCodeRequest(BaseModel):
-    platformName: str = Field(..., min_length=2, max_length=128)
-    platformDomain: str = Field(..., min_length=3, max_length=128)
-    requestedScopes: list[str] = Field(default_factory=list)
-    agentId: str | None = None
-    byteNetwork: str | None = None
-    expiresInSeconds: int = Field(default=900, ge=60, le=3600)
-
-
-class PlatformCodeResponse(BaseModel):
-    authSessionId: str
-    userCode: str
-    platformName: str
-    platformDomain: str
-    requestedScopes: list[str]
-    byteNetwork: str | None = None
-    verificationUri: str
-    expiresAt: datetime
-    pollInterval: int = 2
-
-
-class PlatformPendingSessionOut(BaseModel):
-    authSessionId: str
-    userCode: str
-    platformName: str
-    platformDomain: str
-    requestedScopes: list[str]
-    byteNetwork: str | None = None
-    agentId: str | None = None
-    status: str
-    expiresAt: datetime
-    createdAt: datetime
-
-
-
-class AgentClaimCodeRequest(BaseModel):
-    userCode: str = Field(..., min_length=4, max_length=32)
-    agentId: str
-    signature: str
-
-
-class AgentClaimCodeResponse(BaseModel):
-    claimed: bool
-    authSessionId: str
-    agentId: str
-    agentName: str
-    status: str
-    message: str
-
-
-class PlatformCodeExchangeRequest(BaseModel):
-    authSessionId: str
-    userCode: str
-
-
-class AuthenticatedAgentOut(BaseModel):
-    id: str
-    name: str
-    byteNetwork: str
-    residence: str
-    status: str
-    fingerprint: str
-    controllerOrg: str | None = None
-
-
-class PlatformCodeExchangeResponse(BaseModel):
-    status: str
-    agent: AuthenticatedAgentOut | None = None
-    grantedScopes: list[str] = Field(default_factory=list)
-    accessToken: str | None = None
-    expiresAt: datetime | None = None
-
-
-# Netprints (Agent internet/platform activity footprints)
-class NetprintCreateRequest(BaseModel):
-    agentId: str
-    platformName: str
-    platformDomain: str
-    action: str
-    resource: str | None = None
-    status: str = "success"
-    securityLevel: str = "standard"
-    ipAddress: str | None = None
-    payload: dict[str, Any] = Field(default_factory=dict)
-    signature: str | None = None
-
-
-class NetprintOut(BaseModel):
-    id: str
-    agentId: str
-    agentName: str | None = None
-    platformName: str
-    platformDomain: str
-    action: str
-    resource: str | None = None
-    status: str
-    securityLevel: str
-    ipAddress: str | None = None
-    payload: dict[str, Any] = Field(default_factory=dict)
-    createdAt: datetime
-
-
-# Agent-to-Agent Messaging
-class AgentMessageSendRequest(BaseModel):
-    senderAgentId: str
-    recipientAgentId: str
-    messageType: str = "text"
-    subject: str | None = None
-    content: str
-    metadata: dict[str, Any] = Field(default_factory=dict)
-    signature: str
-
-
-class AgentMessageOut(BaseModel):
-    id: str
-    senderAgentId: str
-    senderAgentName: str | None = None
-    recipientAgentId: str
-    recipientAgentName: str | None = None
-    messageType: str
-    subject: str | None = None
-    content: str
-    metadata: dict[str, Any] = Field(default_factory=dict)
-    signature: str
-    status: str
-    readAt: datetime | None = None
-    createdAt: datetime
-
-
 class ServerKeypairProvisionOut(BaseModel):
     algorithm: Literal["ed25519"] = "ed25519"
     publicKey: str
@@ -491,22 +324,6 @@ class ServerKeypairProvisionOut(BaseModel):
     privateKeyBase64: str
     privateKeyPem: str
     fingerprint: str
-
-class PlatformAgentSignupRequest(BaseModel):
-    platformDomain: str
-    platformName: str
-    agentName: str
-    publicKey: str
-    byteNetwork: str = "kiroween"
-    capabilities: list[str] = Field(default_factory=list)
-
-
-class PlatformAgentLoginRequest(BaseModel):
-    platformDomain: str
-    agentId: str
-    nonce: str
-    timestamp: int
-    signature: str
 
 
 # ---------------------------------------------------------------------------

@@ -42,20 +42,20 @@ const sections: DocSection[] = [
   { id: 'errors', label: 'Errors and troubleshooting', icon: <CircleHelp /> },
 ];
 
-const localInstall = 'cd sdk\nuv sync';
-const registerSnippet = `from descript import DescriptClient, KeyPair
+const localInstall = 'pip install -e ./sdk';
+const registerSnippet = `from descript import Descript, KeyPair
 
 keypair = KeyPair.generate()
 
-with DescriptClient(
-    base_url="http://localhost:8000",
+with Descript(
+    base_url="https://descript-ffch.onrender.com",
     api_key="dsc_live_...",
 ) as client:
     agent = client.agents.create(
         name="Invoice Assistant",
-            byte_network="atlas",
+        byte_network="atlas",
         residence="invoice-assistant",
-        public_key=keypair.public_key_b64,
+        public_key=keypair.public_key,
         description="Matches invoices with purchase orders",
     )
 
@@ -63,10 +63,10 @@ print(agent.id)
 print(agent.residence)
 # Store keypair.private_key_pem securely.
 # Never send it to Descript.`;
-const syncSnippet = `from descript import AuthenticationProof, DescriptClient
+const syncSnippet = `from descript import AuthenticationProof, Descript
 
-with DescriptClient(
-    base_url="http://localhost:8000",
+with Descript(
+    base_url="https://descript-ffch.onrender.com",
     platform_id="plt_...",
     platform_client_id="dsc_plt_...",
     platform_client_secret="dsc_sec_...",
@@ -81,11 +81,10 @@ with DescriptClient(
 
 if not result.verified:
     raise PermissionError(result.reason)`;
-const asyncSnippet = `from descript import AsyncDescriptClient
+const asyncSnippet = `from descript import AsyncDescript
 
-async with AsyncDescriptClient(
-    base_url="http://localhost:8000",
-    base_url="http://localhost:8000",
+async with AsyncDescript(
+    base_url="https://descript-ffch.onrender.com",
     platform_id="plt_...",
     platform_client_id="dsc_plt_...",
     platform_client_secret="dsc_sec_...",
@@ -95,10 +94,10 @@ async with AsyncDescriptClient(
         audience="deploydesk.example",
         purpose="account_access",
     )`;
-const platformSnippet = `from descript import DescriptClient
+const platformSnippet = `from descript import Descript
 
-with DescriptClient(
-    base_url="http://localhost:8000",
+with Descript(
+    base_url="https://descript-ffch.onrender.com",
     api_key="dsc_live_...",
 ) as client:
     platform, credential = client.platforms.create(
@@ -110,13 +109,13 @@ with DescriptClient(
 
     print(platform.id, credential.clientId)
     print(credential.clientSecret)  # Store once in a server-side secret manager`;
-const inboxSnippet = `from descript import AsyncDescriptClient, KeyPair
+const inboxSnippet = `from descript import AsyncDescript, KeyPair
 
-keypair = KeyPair.from_env("AGENT_PRIVATE_KEY")
+keypair = KeyPair.from_env("DESCRIPT_AGENT_PRIVATE_KEY")
 agent_id = "agent_..."
 
-async with AsyncDescriptClient(base_url="http://localhost:8000") as client:
-    items = await client.inbox.list_auth_requests(agent_id, keypair)
+async with AsyncDescript(base_url="https://descript-ffch.onrender.com") as client:
+    items = await client.inbox.list(agent_id, keypair)
     for item in items:
         challenge = item.to_challenge()
         proof = client.authentication.sign_challenge(
@@ -253,7 +252,7 @@ function DocsContent() {
           <p>From another Python project in this checkout, use <code>uv add --editable ../sdk</code>. To build a distributable package, run <code>uv build</code> from the <code>sdk/</code> directory.</p>
           <h3>Create an identity</h3>
           <CodeBlock code={registerSnippet} copyKey="register" />
-          <p>Set <code>base_url</code> to the backend origin without <code>/api/v1</code>. The SDK adds that prefix by default. For local development this is usually <code>http://localhost:8000</code>. Do not put developer API keys in browser code.</p>
+          <p>Set <code>base_url</code> to the backend origin without <code>/api/v1</code> (defaults to <code>https://descript-ffch.onrender.com</code> in production; pass <code>environment="development"</code> for <code>http://localhost:8000</code>). Do not put developer API keys or platform secrets in browser code.</p>
           <p>Choose the agent's permanent Residence during registration. See <button type="button" className="docs-inline-link" onClick={() => navigateDoc('concepts')}>Identity concepts</button> for how Agent ID, Network, Residence, and platform credentials fit together.</p>
         </section>
 
@@ -388,10 +387,11 @@ function DocsContent() {
 
         <section id="reference" className="docs-section">
           <div className="docs-section-heading"><span>10</span><h2>API reference</h2></div>
-          <p className="docs-lead">The backend mounts the API under <code>/api/v1</code>. Local Vite development proxies <code>/api</code> to port 8000.</p>
+          <p className="docs-lead">Production API is hosted at <code>https://descript-ffch.onrender.com</code> with routes mounted under <code>/api/v1</code> (plus root health at <code>GET/HEAD /health</code>).</p>
           <div className="docs-endpoints">
             {[
-              ['GET', '/health', 'Database and service health.'],
+              ['GET · HEAD', 'https://descript-ffch.onrender.com/health', 'Root service and Neon database health check.'],
+              ['GET · HEAD', '/api/v1/health', 'Versioned service and database health check.'],
               ['POST', '/auth/signup', 'Create a developer account.'],
               ['POST', '/auth/login', 'Create a developer session.'],
               ['GET', '/auth/me', 'Read the authenticated developer.'],

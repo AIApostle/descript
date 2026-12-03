@@ -137,21 +137,29 @@ def test_platform_verification_replay_and_revoked_handling(
     second_keypair: KeyPair,
 ):
     consumed = False
+    issued = datetime.now(UTC).replace(microsecond=0)
+    expires = issued + timedelta(minutes=5)
 
     def handler(request: httpx.Request) -> httpx.Response:
         nonlocal consumed
-        if request.url.path == "/api/v1/challenges":
+        if request.url.path == "/api/v1/authentication/requests":
             return httpx.Response(
                 201,
                 json={
                     "challengeId": "chg_live_1",
+                    "requestId": "req_live_1",
                     "agentId": "agent_1",
-                    "nonce": "dsc_chg_secret_nonce",
+                    "platformId": "plt_1",
+                    "platformName": "DemoBank",
                     "audience": "demobank.example.com",
-                    "expiresAt": (datetime.now(UTC) + timedelta(minutes=5)).isoformat(),
+                    "purpose": "authentication",
+                    "nonce": "dsc_chg_secret_nonce",
+                    "protocolVersion": "descript-auth-v2.1",
+                    "issuedAt": issued.isoformat(),
+                    "expiresAt": expires.isoformat(),
                 },
             )
-        if request.url.path == "/api/v1/challenges/verify":
+        if request.url.path == "/api/v1/authentication/verify":
             import json
 
             body = json.loads(request.content.decode())
@@ -177,7 +185,22 @@ def test_platform_verification_replay_and_revoked_handling(
                         "verifiedAt": datetime.now(UTC).isoformat(),
                     },
                 )
-            if body["signature"] != deterministic_keypair.sign("dsc_chg_secret_nonce"):
+            from descript.authentication.challenge import build_canonical_challenge_payload
+
+            expected_challenge = Challenge(
+                challengeId="chg_live_1",
+                requestId="req_live_1",
+                agentId="agent_1",
+                platformId="plt_1",
+                audience="demobank.example.com",
+                purpose="authentication",
+                nonce="dsc_chg_secret_nonce",
+                protocolVersion="descript-auth-v2.1",
+                issuedAt=issued,
+                expiresAt=expires,
+            )
+            expected_sig = deterministic_keypair.sign(build_canonical_challenge_payload(expected_challenge))
+            if body["signature"] != expected_sig:
                 return httpx.Response(
                     200,
                     json={
@@ -205,8 +228,16 @@ def test_platform_verification_replay_and_revoked_handling(
         return httpx.Response(404)
 
     http = httpx.Client(base_url="http://testserver", transport=httpx.MockTransport(handler))
-    with Descript(base_url="http://testserver", environment="development", http_client=http) as client:
-        challenge = client.authentication.create_challenge("agent_1", audience="demobank.example.com")
+    with Descript(
+        base_url="http://testserver",
+        environment="development",
+        platform_client_id="dsc_plt_1",
+        platform_client_secret="dsc_sec_1",
+        http_client=http,
+    ) as client:
+        challenge = client.authentication.create_request(
+            agent_id="agent_1", audience="demobank.example.com"
+        )
 
         # Wrong key fails verification
         bad_proof = client.authentication.sign_challenge(
@@ -235,18 +266,25 @@ def test_platform_verification_replay_and_revoked_handling(
         # Revoked agent fails with CredentialRevokedError when raise_on_failure=True
         revoked_challenge = Challenge(
             challengeId="chg_rev",
+            requestId="req_rev",
             agentId="agent_revoked",
+            platformId="plt_1",
             nonce="dsc_chg_secret_nonce",
             audience="demobank.example.com",
-            expiresAt=datetime.now(UTC) + timedelta(minutes=5),
+            protocolVersion="descript-auth-v2.1",
+            issuedAt=issued,
+            expiresAt=expires,
         )
         rev_proof = sign_challenge(revoked_challenge, deterministic_keypair)
         with pytest.raises(CredentialRevokedError):
             client.authentication.verify(rev_proof, raise_on_failure=True)
 
-        # A platform-bound request requires credentials, but accepts an agent address.
-        with pytest.raises(AuthenticationError, match="platform_client_id"):
-            client.authentication.create_request(agent_address="getwell@health.descript.id")
+    # Missing platform credentials raises AuthenticationError
+    with (
+        Descript(base_url="http://testserver", environment="development", http_client=http) as unauth,
+        pytest.raises(AuthenticationError, match="platform_client_id"),
+    ):
+        unauth.authentication.create_request(agent_address="getwell@health.descript.id")
 
 
 def test_platform_bound_v2_1_request_and_verify_use_scoped_credentials(

@@ -226,6 +226,63 @@ export async function signWithPrivateKey(privateKeyInput: string, message: strin
   return bytesToHex(sig);
 }
 
+function toIsoUtcSecondsZ(value: string): string {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new Error('Invalid challenge timestamp');
+  }
+  return parsed.toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+export function buildCanonicalChallengePayloadV21(challenge: {
+  challengeId: string;
+  requestId: string;
+  agentId: string;
+  platformId: string;
+  audience: string;
+  purpose: string;
+  contextHash?: string | null;
+  issuedAt: string;
+  nonce: string;
+  expiresAt: string;
+}): string {
+  return [
+    'descript-auth-v2.1',
+    `challenge_id=${challenge.challengeId.trim()}`,
+    `request_id=${challenge.requestId.trim()}`,
+    `agent_id=${challenge.agentId.trim()}`,
+    `platform_id=${challenge.platformId.trim()}`,
+    `audience=${challenge.audience.trim()}`,
+    `purpose=${challenge.purpose.trim()}`,
+    `context_hash=${challenge.contextHash?.trim() ?? ''}`,
+    `issued_at=${toIsoUtcSecondsZ(challenge.issuedAt)}`,
+    `nonce=${challenge.nonce.trim()}`,
+    `expires_at=${toIsoUtcSecondsZ(challenge.expiresAt)}`,
+  ].join('\n');
+}
+
+export async function signChallengeV21(
+  privateKeyInput: string,
+  challenge: {
+    challengeId: string;
+    requestId: string;
+    agentId: string;
+    platformId: string;
+    audience: string;
+    purpose: string;
+    contextHash?: string | null;
+    issuedAt: string;
+    nonce: string;
+    expiresAt: string;
+  }
+): Promise<string> {
+  const seed = parsePrivateKey(privateKeyInput);
+  const canonical = buildCanonicalChallengePayloadV21(challenge);
+  const msgBytes = new TextEncoder().encode(canonical);
+  const sig = await ed25519.signAsync(msgBytes, seed);
+  return bytesToBase64(sig);
+}
+
 function sortJsonKeys(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(sortJsonKeys);

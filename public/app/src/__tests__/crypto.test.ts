@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildCanonicalChallengePayloadV21,
   generateEd25519Keypair,
   inspectPublicKey,
   parsePublicKey,
+  signChallengeV21,
   signWithPrivateKey,
   verifyBytecriptOffline,
 } from '../utils/crypto';
@@ -70,5 +72,26 @@ describe('Frontend Ed25519 crypto & formatting', () => {
       signature: '00',
     });
     expect(ok).toBe(false);
+  });
+
+  it('builds canonical v2.1 payloads and signs them as base64 Ed25519 signatures', async () => {
+    const kp = await generateEd25519Keypair();
+    const challenge = {
+      challengeId: 'chg_1',
+      requestId: 'req_1',
+      agentId: 'agent_1',
+      platformId: 'plt_1',
+      audience: 'demobank',
+      purpose: 'account_access',
+      contextHash: 'a'.repeat(64),
+      issuedAt: '2026-12-03T10:00:00.123Z',
+      nonce: 'dsc_chg_nonce',
+      expiresAt: '2026-12-03T10:05:00.000Z',
+    };
+    const canonical = buildCanonicalChallengePayloadV21(challenge);
+    expect(canonical).toContain('descript-auth-v2.1\nchallenge_id=chg_1');
+    expect(canonical).toContain('issued_at=2026-12-03T10:00:00Z');
+    const sig = await signChallengeV21(kp.privateKey, challenge);
+    expect(sig.length).toBeGreaterThan(80);
   });
 });

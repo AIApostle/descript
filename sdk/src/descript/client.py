@@ -16,7 +16,6 @@ from .credentials import (
 )
 from .inbox.client import AsyncInboxResource, SyncInboxResource
 from .models.network import HealthStatus
-from .netprints import AsyncNetprintsResource, SyncNetprintsResource
 from .networks import AsyncNetworksResource, SyncNetworksResource
 from .platforms import AsyncPlatformsResource, SyncPlatformsResource
 from .transport.http import AsyncTransport, SyncTransport
@@ -62,12 +61,6 @@ class Descript:
         self.credentials = SyncCredentialsResource(self._transport)
         self.inbox = SyncInboxResource(self._transport)
         self.authentication = SyncAuthenticationResource(self._transport)
-        self.netprints = SyncNetprintsResource(self._transport)
-
-        # Backwards-compatible resource aliases
-        self.verify = self.authentication
-        self.platform_auth = self.authentication
-        self.messages = self.inbox
         self.api_keys = SyncApiKeysResource(self.credentials)
 
     @property
@@ -145,12 +138,6 @@ class AsyncDescript:
         self.credentials = AsyncCredentialsResource(self._transport)
         self.inbox = AsyncInboxResource(self._transport)
         self.authentication = AsyncAuthenticationResource(self._transport)
-        self.netprints = AsyncNetprintsResource(self._transport)
-
-        # Backwards-compatible resource aliases
-        self.verify = self.authentication
-        self.platform_auth = self.authentication
-        self.messages = self.inbox
         self.api_keys = AsyncApiKeysResource(self.credentials)
 
     @property
@@ -186,7 +173,3 @@ class AsyncDescript:
 
     def __repr__(self) -> str:
         return f"AsyncDescript(config={self.config!r})"
-
-
-DescriptClient = Descript
-AsyncDescriptClient = AsyncDescript

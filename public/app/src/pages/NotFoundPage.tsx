@@ -25,10 +25,10 @@ export default function NotFoundPage() {
               Return Home
             </Link>
             <Link
-              to="/verify"
+              to="/docs"
               className="px-5 py-2.5 rounded-lg border border-base-300 dark:border-base-700 text-base-700 dark:text-base-200 text-sm font-semibold hover:bg-base-50 dark:hover:bg-base-900 transition-colors"
             >
-              Verify Agent ID
+              Developer Docs
             </Link>
           </div>
         </div>

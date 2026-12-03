@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -30,6 +31,28 @@ def _make_ed25519_pair() -> tuple[Ed25519PrivateKey, str, str, str]:
     ).decode("ascii")
     b64_pub = base64.b64encode(raw_pub).decode("ascii")
     return priv, b64_pub, pem_pub, ssh_pub
+
+
+def _sign_v2_challenge(priv: Ed25519PrivateKey, chg: dict) -> str:
+    def iso_z(value: str) -> str:
+        return datetime.fromisoformat(value).astimezone(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+    canonical = "\n".join(
+        [
+            "descript-auth-v2.1",
+            f"challenge_id={chg['challengeId']}",
+            f"request_id={chg['requestId']}",
+            f"agent_id={chg['agentId']}",
+            f"platform_id={chg['platformId']}",
+            f"audience={chg['audience']}",
+            f"purpose={chg['purpose']}",
+            f"context_hash={chg.get('contextHash') or ''}",
+            f"issued_at={iso_z(chg['issuedAt'])}",
+            f"nonce={chg['nonce']}",
+            f"expires_at={iso_z(chg['expiresAt'])}",
+        ]
+    )
+    return base64.b64encode(priv.sign(canonical.encode("utf-8"))).decode("ascii")
 
 
 @pytest.fixture
@@ -63,6 +86,8 @@ async def test_health_endpoints(client: AsyncClient):
     for path in ("/health", "/healthz", "/livez", "/readyz", "/api/v1/health", "/api/v1/healthz"):
         resp = await client.get(path)
         assert resp.status_code == 200, resp.text
+        head_resp = await client.head(path)
+        assert head_resp.status_code == 200
         body = resp.json()
         assert body["status"] == "ok"
         assert body["service"] == "descript-api"
@@ -155,26 +180,62 @@ async def test_full_agent_lifecycle_and_verification(client: AsyncClient):
     assert verify_tampered.json()["verified"] is False
     assert verify_tampered.json()["signatureValid"] is False
 
-    # 5. Challenge-response authentication (Bytebank flow)
-    chg_resp = await client.post(
-        "/api/v1/challenges",
-        json={"agentId": agent_id, "audience": "bytebank"},
+    # 5. Platform-bound challenge-response authentication (PRD v2.1 flow)
+    plt_resp = await client.post(
+        "/api/v1/platforms",
+        headers=headers,
+        json={"name": "Bytebank", "slug": "bytebank", "allowedAudiences": ["bytebank"]},
     )
-    assert chg_resp.status_code == 201
+    assert plt_resp.status_code == 201, plt_resp.text
+    plt_creds = plt_resp.json()["credential"]
+    plt_headers = {
+        "X-Descript-Platform-Client-Id": plt_creds["clientId"],
+        "X-Descript-Platform-Secret": plt_creds["clientSecret"],
+    }
+
+    chg_resp = await client.post(
+        "/api/v1/authentication/requests",
+        headers=plt_headers,
+        json={"agentId": agent_id, "audience": "bytebank", "purpose": "login"},
+    )
+    assert chg_resp.status_code == 201, chg_resp.text
     chg = chg_resp.json()
-    sig_hex = priv1.sign(chg["nonce"].encode("utf-8")).hex()
+    sig_b64 = _sign_v2_challenge(priv1, chg)
 
     ver_resp = await client.post(
-        "/api/v1/challenges/verify",
-        json={"challengeId": chg["challengeId"], "agentId": agent_id, "signature": sig_hex},
+        "/api/v1/authentication/verify",
+        headers=plt_headers,
+        json={
+            "challengeId": chg["challengeId"],
+            "requestId": chg["requestId"],
+            "agentId": agent_id,
+            "platformId": chg["platformId"],
+            "audience": "bytebank",
+            "purpose": chg["purpose"],
+            "contextHash": chg.get("contextHash"),
+            "issuedAt": chg["issuedAt"],
+            "nonce": chg["nonce"],
+            "protocolVersion": chg["protocolVersion"],
+            "signature": sig_b64,
+        },
     )
-    assert ver_resp.status_code == 200
-    assert ver_resp.json()["verified"] is True
+    assert ver_resp.status_code == 200, ver_resp.text
+    assert ver_resp.json()["verified"] is True, ver_resp.json()
 
     # Replay must fail
     replay_resp = await client.post(
-        "/api/v1/challenges/verify",
-        json={"challengeId": chg["challengeId"], "agentId": agent_id, "signature": sig_hex},
+        "/api/v1/authentication/verify",
+        headers=plt_headers,
+        json={
+            "challengeId": chg["challengeId"],
+            "requestId": chg["requestId"],
+            "agentId": agent_id,
+            "platformId": chg["platformId"],
+            "audience": "bytebank",
+            "nonce": chg["nonce"],
+            "protocolVersion": chg["protocolVersion"],
+            "signature": sig_b64,
+        },
     )
     assert replay_resp.status_code == 200
     assert replay_resp.json()["verified"] is False
@@ -190,15 +251,53 @@ async def test_full_agent_lifecycle_and_verification(client: AsyncClient):
     cred2 = rot_resp.json()
     assert cred2["status"] == "active"
 
-    # Old key no longer verifies stateless message
-    msg = "Transfer $0.00 test"
-    old_sig = base64.b64encode(priv1.sign(msg.encode())).decode()
-    new_sig = base64.b64encode(priv2.sign(msg.encode())).decode()
+    # Old key no longer verifies a new v2.1 challenge, new key verifies
+    chg2_resp = await client.post(
+        "/api/v1/authentication/requests",
+        headers=plt_headers,
+        json={"agentId": agent_id, "audience": "bytebank"},
+    )
+    assert chg2_resp.status_code == 201
+    chg2 = chg2_resp.json()
+    old_sig = _sign_v2_challenge(priv1, chg2)
+    new_sig = _sign_v2_challenge(priv2, chg2)
     assert (
-        await client.post("/api/v1/verify", json={"agentId": agent_id, "message": msg, "signature": old_sig})
+        await client.post(
+            "/api/v1/authentication/verify",
+            headers=plt_headers,
+            json={
+                "challengeId": chg2["challengeId"],
+                "requestId": chg2["requestId"],
+                "agentId": agent_id,
+                "platformId": chg2["platformId"],
+                "audience": "bytebank",
+                "purpose": chg2["purpose"],
+                "contextHash": chg2.get("contextHash"),
+                "issuedAt": chg2["issuedAt"],
+                "nonce": chg2["nonce"],
+                "protocolVersion": chg2["protocolVersion"],
+                "signature": old_sig,
+            },
+        )
     ).json()["verified"] is False
     assert (
-        await client.post("/api/v1/verify", json={"agentId": agent_id, "message": msg, "signature": new_sig})
+        await client.post(
+            "/api/v1/authentication/verify",
+            headers=plt_headers,
+            json={
+                "challengeId": chg2["challengeId"],
+                "requestId": chg2["requestId"],
+                "agentId": agent_id,
+                "platformId": chg2["platformId"],
+                "audience": "bytebank",
+                "purpose": chg2["purpose"],
+                "contextHash": chg2.get("contextHash"),
+                "issuedAt": chg2["issuedAt"],
+                "nonce": chg2["nonce"],
+                "protocolVersion": chg2["protocolVersion"],
+                "signature": new_sig,
+            },
+        )
     ).json()["verified"] is True
 
     # 7. Suspend and reactivate
@@ -210,9 +309,12 @@ async def test_full_agent_lifecycle_and_verification(client: AsyncClient):
     assert sus_resp.status_code == 200
     assert sus_resp.json()["status"] == "suspended"
 
-    assert (
-        await client.post("/api/v1/verify", json={"agentId": agent_id, "message": msg, "signature": new_sig})
-    ).json()["verified"] is False
+    chg3_resp = await client.post(
+        "/api/v1/authentication/requests",
+        headers=plt_headers,
+        json={"agentId": agent_id, "audience": "bytebank"},
+    )
+    assert chg3_resp.status_code == 403
 
     react_resp = await client.patch(
         f"/api/v1/agents/{agent_id}/status",

@@ -16,6 +16,12 @@ from ..schemas import InboxItemOut
 router = APIRouter(tags=["Programmatic Agent Inbox"])
 
 
+def _as_utc(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+
+
 def _serialize_inbox_item(item: InboxMessage) -> InboxItemOut:
     return InboxItemOut(
         id=item.id,
@@ -27,9 +33,9 @@ def _serialize_inbox_item(item: InboxMessage) -> InboxItemOut:
         audience=item.audience,
         payload=item.payload or {},
         status=item.status,
-        createdAt=item.created_at,
-        retrievedAt=item.retrieved_at,
-        expiresAt=item.expires_at,
+        createdAt=_as_utc(item.created_at) or item.created_at,
+        retrievedAt=_as_utc(item.retrieved_at),
+        expiresAt=_as_utc(item.expires_at) or item.expires_at,
     )
 
 

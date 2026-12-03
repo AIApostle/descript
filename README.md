@@ -55,7 +55,7 @@ uv sync --group dev
 uv run uvicorn backend.main:app --reload
 ```
 
-The local API is available at `http://localhost:8000`; its interactive API reference is at `/docs`.
+The production API is hosted at `https://descript-ffch.onrender.com` (health checks: `https://descript-ffch.onrender.com/health` and `https://descript-ffch.onrender.com/api/v1/health`). For local development, the API runs at `http://localhost:8000` with interactive API docs at `/docs`.
 
 ## Python SDK
 

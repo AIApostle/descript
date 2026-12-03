@@ -7,10 +7,11 @@ import type {
   ApiKey,
   ApiKeyCreateResponse,
   AuditEvent,
+  AuthenticationRequest,
+  AuthenticationVerifyResult,
   Bytecript,
   BytecriptVerifyResult,
   ByteNetwork,
-  ChallengeResponse,
   Credential,
   HealthStatus,
   IssuerInfo,
@@ -19,7 +20,6 @@ import type {
   PlatformCreateResponse,
   PlatformCredential,
   ResidenceAvailability,
-  VerificationResult,
 } from '../types/agent';
 
 export const healthService = {
@@ -122,29 +122,64 @@ export const verifyService = {
     return api.get<IssuerInfo>('/issuer', { skipAuth: true });
   },
 
-  createChallenge(agentId: string, audience = 'descript-verify'): Promise<ChallengeResponse> {
-    return api.post<ChallengeResponse>('/challenges', { agentId, audience }, { skipAuth: true });
-  },
-
-  verifyChallenge(payload: {
-    agentId: string;
-    challengeId?: string;
-    nonce?: string;
-    signature: string;
-  }): Promise<VerificationResult> {
-    return api.post<VerificationResult>('/challenges/verify', payload, { skipAuth: true });
-  },
-
-  verifyMessage(payload: { agentId: string; message: string; signature: string }): Promise<VerificationResult> {
-    return api.post<VerificationResult>('/verify', payload, { skipAuth: true });
-  },
-
   verifyBytecript(bytecript: Record<string, unknown>, checkLiveStatus = true): Promise<BytecriptVerifyResult> {
     return api.post<BytecriptVerifyResult>(
       '/verify/bytecript',
       { bytecript, checkLiveStatus },
       { skipAuth: true }
     );
+  },
+};
+
+export interface PlatformAuthCredentials {
+  clientId: string;
+  clientSecret: string;
+}
+
+export const authenticationService = {
+  createRequest(
+    credentials: PlatformAuthCredentials,
+    payload: {
+      agentId?: string;
+      agentAddress?: string;
+      audience: string;
+      purpose?: string;
+      context?: Record<string, unknown>;
+      ttlSeconds?: number;
+    }
+  ): Promise<AuthenticationRequest> {
+    return api.post<AuthenticationRequest>('/authentication/requests', payload, {
+      skipAuth: true,
+      headers: {
+        'X-Descript-Platform-Client-Id': credentials.clientId,
+        'X-Descript-Platform-Secret': credentials.clientSecret,
+      },
+    });
+  },
+
+  verify(
+    credentials: PlatformAuthCredentials,
+    payload: {
+      challengeId: string;
+      requestId: string;
+      agentId: string;
+      platformId: string;
+      audience: string;
+      purpose: string;
+      contextHash?: string | null;
+      issuedAt: string;
+      nonce: string;
+      protocolVersion: string;
+      signature: string;
+    }
+  ): Promise<AuthenticationVerifyResult> {
+    return api.post<AuthenticationVerifyResult>('/authentication/verify', payload, {
+      skipAuth: true,
+      headers: {
+        'X-Descript-Platform-Client-Id': credentials.clientId,
+        'X-Descript-Platform-Secret': credentials.clientSecret,
+      },
+    });
   },
 };
 

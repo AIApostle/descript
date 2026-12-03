@@ -1,15 +1,22 @@
 import type { AuthResponseDTO } from '../types/auth';
 
-const DEFAULT_PRODUCTION_API_URL = 'https://descript-ffch.onrender.com/api/v1';
+export const RENDER_ORIGIN = 'https://descript-ffch.onrender.com';
+export const RENDER_HEALTH_URL = `${RENDER_ORIGIN}/health`;
+const DEFAULT_PRODUCTION_API_URL = `${RENDER_ORIGIN}/api/v1`;
 
 const resolveApiBaseUrl = (): string => {
   const envUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
+  const isLocalHost =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
   if (envUrl) {
-    return envUrl.replace(/\/$/, '');
+    const cleaned = envUrl.replace(/\/$/, '');
+    const envIsLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(cleaned);
+    if (isLocalHost || !envIsLocal) {
+      return cleaned;
+    }
   }
-  // When running in production on Vercel or any non-localhost host without a local proxy,
-  // target the live Render production backend directly.
-  if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+  if (typeof window !== 'undefined' && !isLocalHost) {
     return DEFAULT_PRODUCTION_API_URL;
   }
   return '/api/v1';
@@ -102,11 +109,12 @@ class APIClient {
     method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
     endpoint: string,
     body?: unknown,
-    options?: { skipAuth?: boolean; retryOn401?: boolean }
+    options?: { skipAuth?: boolean; retryOn401?: boolean; headers?: Record<string, string> }
   ): Promise<T> {
     const url = `${this.baseUrl}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
     const headers: Record<string, string> = {
       Accept: 'application/json',
+      ...(options?.headers ?? {}),
     };
 
     if (body !== undefined) {
@@ -180,11 +188,11 @@ class APIClient {
     return (await response.json()) as T;
   }
 
-  get<T>(endpoint: string, options?: { skipAuth?: boolean }): Promise<T> {
+  get<T>(endpoint: string, options?: { skipAuth?: boolean; headers?: Record<string, string> }): Promise<T> {
     return this.request<T>('GET', endpoint, undefined, options);
   }
 
-  post<T>(endpoint: string, body?: unknown, options?: { skipAuth?: boolean }): Promise<T> {
+  post<T>(endpoint: string, body?: unknown, options?: { skipAuth?: boolean; headers?: Record<string, string> }): Promise<T> {
     return this.request<T>('POST', endpoint, body, options);
   }
 

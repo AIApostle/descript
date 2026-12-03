@@ -166,8 +166,8 @@ async def create_authentication_request(
                 status=existing_chg.status,
                 protocolVersion=existing_chg.protocol_version,
                 contextHash=existing_chg.context_hash,
-                issuedAt=existing_chg.created_at,
-                expiresAt=existing_chg.expires_at,
+                issuedAt=_as_utc(existing_chg.created_at),
+                expiresAt=_as_utc(existing_chg.expires_at),
             )
 
     agent = await _resolve_agent(agent_id=payload.agentId, agent_address=payload.agentAddress, db=db)
@@ -270,8 +270,8 @@ async def create_authentication_request(
         status=challenge.status,
         protocolVersion=challenge.protocol_version,
         contextHash=challenge.context_hash,
-        issuedAt=challenge.created_at,
-        expiresAt=challenge.expires_at,
+        issuedAt=_as_utc(challenge.created_at),
+        expiresAt=_as_utc(challenge.expires_at),
     )
 
 
@@ -308,8 +308,8 @@ async def get_authentication_request(
         status=current_status,
         protocolVersion=challenge.protocol_version,
         contextHash=challenge.context_hash,
-        issuedAt=challenge.created_at,
-        expiresAt=challenge.expires_at,
+        issuedAt=_as_utc(challenge.created_at),
+        expiresAt=_as_utc(challenge.expires_at),
     )
 
 

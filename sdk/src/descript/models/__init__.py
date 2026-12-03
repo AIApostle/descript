@@ -10,20 +10,15 @@ from .agent import (
 )
 from .auth import AuthSession, User
 from .authentication import (
-    AgentClaimResult,
-    AuthenticatedAgent,
     AuthenticationProof,
     AuthenticationRequest,
     Challenge,
     IssuerInfo,
-    PlatformCodeSession,
-    PlatformPendingSession,
-    PlatformTokenExchange,
     VerificationResult,
 )
 from .credentials import ApiKey, Credential, CredentialStatus, PlatformCredential
-from .inbox import AgentInboxRequest, AgentMessage, InboxMessage, PendingAuthRequest
-from .network import ByteNetwork, HealthStatus, Netprint
+from .inbox import AgentInboxRequest
+from .network import ByteNetwork, HealthStatus
 from .platform import Platform, PlatformStatus
 from .residence import (
     RESERVED_RESIDENCES,
@@ -37,14 +32,11 @@ from .residence import (
 __all__ = [
     "RESERVED_RESIDENCES",
     "Agent",
-    "AgentClaimResult",
     "AgentInboxRequest",
-    "AgentMessage",
     "AgentStatus",
     "ApiKey",
     "AuditEvent",
     "AuthSession",
-    "AuthenticatedAgent",
     "AuthenticationProof",
     "AuthenticationRequest",
     "ByteNetwork",
@@ -55,16 +47,10 @@ __all__ = [
     "Credential",
     "CredentialStatus",
     "HealthStatus",
-    "InboxMessage",
     "IssuerInfo",
-    "Netprint",
-    "PendingAuthRequest",
     "Platform",
-    "PlatformCodeSession",
     "PlatformCredential",
-    "PlatformPendingSession",
     "PlatformStatus",
-    "PlatformTokenExchange",
     "ResidenceAvailability",
     "User",
     "VerificationResult",
