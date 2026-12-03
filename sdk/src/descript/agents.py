@@ -68,6 +68,17 @@ class SyncAgentsResource:
     def get_public(self, agent_id: str) -> Agent:
         return Agent.model_validate(self._t.request("GET", f"/public/agents/{agent_id}"))
 
+    def resolve(self, address: str) -> Agent:
+        """Resolve an agent by permanent address (e.g. ``getwell@atlas.descript.id``)."""
+        if not address or "@" not in address:
+            raise ValidationError(
+                "Agent address must be formatted as '<residence>@<network-domain>'",
+                code="INVALID_AGENT_ADDRESS",
+            )
+        return Agent.model_validate(
+            self._t.request("GET", "/agents/resolve", params={"address": address.strip()})
+        )
+
     def check_residence(self, byte_network: str, residence: str) -> ResidenceAvailability:
         """Check whether a Residence is available in the requested Network."""
         if not byte_network.strip():
@@ -231,6 +242,17 @@ class AsyncAgentsResource:
 
     async def get_public(self, agent_id: str) -> Agent:
         return Agent.model_validate(await self._t.request("GET", f"/public/agents/{agent_id}"))
+
+    async def resolve(self, address: str) -> Agent:
+        """Resolve an agent by permanent address (e.g. ``getwell@atlas.descript.id``)."""
+        if not address or "@" not in address:
+            raise ValidationError(
+                "Agent address must be formatted as '<residence>@<network-domain>'",
+                code="INVALID_AGENT_ADDRESS",
+            )
+        return Agent.model_validate(
+            await self._t.request("GET", "/agents/resolve", params={"address": address.strip()})
+        )
 
     async def check_residence(self, byte_network: str, residence: str) -> ResidenceAvailability:
         if not byte_network.strip():

@@ -74,6 +74,22 @@ def test_agent_creation_never_sends_private_key_and_blocks_immutable_updates(det
                     "credentials": [],
                 },
             )
+        if request.method == "GET" and request.url.path == "/api/v1/agents/resolve":
+            assert request.url.params["address"] == "devtools@developer-devtools.descript.id"
+            return httpx.Response(
+                200,
+                json={
+                    "id": "agent_123",
+                    "name": "Code Reviewer",
+                    "byteNetwork": "developer-devtools",
+                    "residence": "devtools",
+                    "address": "devtools@developer-devtools.descript.id",
+                    "status": "active",
+                    "createdAt": "2026-12-02T12:00:00Z",
+                    "updatedAt": "2026-12-02T12:01:00Z",
+                    "credentials": [],
+                },
+            )
         if request.method == "GET" and request.url.path == "/api/v1/agents/missing":
             return httpx.Response(
                 404,
@@ -108,6 +124,8 @@ def test_agent_creation_never_sends_private_key_and_blocks_immutable_updates(det
         )
         assert agent.agent_id == "agent_123"
         assert agent.byte_network == "developer-devtools"
+        resolved = client.agents.resolve("devtools@developer-devtools.descript.id")
+        assert resolved.id == "agent_123"
 
         # Ensure private key material never crossed the wire
         raw_sent = json.dumps(sent_payloads[0])
