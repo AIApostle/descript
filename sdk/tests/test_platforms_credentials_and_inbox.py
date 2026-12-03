@@ -60,6 +60,9 @@ def test_platforms_backend_dependency_and_credentials_and_inbox(deterministic_ke
                     "credentials": [],
                 },
             )
+        if request.method == "POST" and request.url.path == "/api/v1/platforms/plt_1/webhooks/test":
+            assert json.loads(request.content.decode()) == {}
+            return httpx.Response(200, json={"status": "delivered", "eventType": "webhook.test"})
         if request.method == "POST" and request.url.path == "/api/v1/platforms/plt_1/credentials/rotate":
             return httpx.Response(
                 201,
@@ -196,6 +199,9 @@ def test_platforms_backend_dependency_and_credentials_and_inbox(deterministic_ke
         assert client.platforms.get("plt_1").slug == "demobank"
         rotated = client.platforms.rotate_secret("plt_1")
         assert rotated.clientSecret == "dsc_sec_rotated"
+        webhook_result = client.platforms.test_webhook("plt_1")
+        assert webhook_result.status == "delivered"
+        assert webhook_result.eventType == "webhook.test"
         assert client.platforms.revoke_credential("plt_1", "pcred_2").status == "revoked"
         assert client.platforms.revoke("plt_1", reason="No longer used").status == "revoked"
 
@@ -222,6 +228,9 @@ def test_platforms_backend_dependency_and_credentials_and_inbox(deterministic_ke
 
 async def test_async_platform_revoke():
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and request.url.path == "/api/v1/platforms/plt_9/webhooks/test":
+            assert json.loads(request.content.decode()) == {}
+            return httpx.Response(200, json={"status": "failed", "eventType": "webhook.test"})
         assert request.method == "POST"
         assert request.url.path == "/api/v1/platforms/plt_9/revoke"
         assert json.loads(request.content.decode()) == {"reason": "Retired"}
@@ -247,5 +256,8 @@ async def test_async_platform_revoke():
         environment="development",
         http_client=http,
     ) as client:
+        webhook_result = await client.platforms.test_webhook("plt_9")
+        assert webhook_result.status == "failed"
+        assert webhook_result.eventType == "webhook.test"
         platform = await client.platforms.revoke("plt_9", reason="Retired")
         assert platform.status == "revoked"

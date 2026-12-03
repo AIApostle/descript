@@ -76,6 +76,7 @@ vi.mock('../services/agentService', async () => {
     },
     platformService: {
       update: vi.fn().mockResolvedValue({}),
+      testWebhook: vi.fn().mockResolvedValue({ status: 'delivered', eventType: 'webhook.test' }),
       create: vi.fn().mockResolvedValue({
         platform: {
           id: 'plt_1',
@@ -222,7 +223,7 @@ describe('CredentialsPage (/dashboard/credentials)', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('lets an App callback endpoint be added after registration', async () => {
+  it('lets an App callback endpoint be configured after registration', async () => {
     render(
       <MemoryRouter initialEntries={['/dashboard/credentials?section=apps']}>
         <ThemeProvider>
@@ -234,7 +235,7 @@ describe('CredentialsPage (/dashboard/credentials)', () => {
     );
 
     await waitFor(() => expect(screen.getByText('DemoBank')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'Add callback' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure endpoint' }));
     const dialog = screen.getByRole('dialog', { name: 'Add App callback' });
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Callback URL' }), {
       target: { value: 'https://demobank.example/descript/events' },
@@ -246,6 +247,44 @@ describe('CredentialsPage (/dashboard/credentials)', () => {
         callbackUrl: 'https://demobank.example/descript/events',
       });
     });
+  });
+
+  it('sends a test event to a configured App callback', async () => {
+    vi.mocked(platformService.list).mockResolvedValueOnce([{
+      id: 'plt_1',
+      developerId: 'usr_1',
+      name: 'DemoBank',
+      slug: 'demobank',
+      domain: 'demobank.example',
+      callbackUrl: 'https://demobank.example/descript/events',
+      allowedAudiences: ['demobank.example'],
+      status: 'active',
+      createdAt: '2026-12-03T10:00:00Z',
+      updatedAt: '2026-12-03T10:00:00Z',
+      credentials: [{
+        id: 'pcred_1',
+        platformId: 'plt_1',
+        clientId: 'dsc_plt_123456',
+        secretPrefix: 'dsc_sec_abc',
+        scopes: ['challenges:create', 'challenges:verify'],
+        status: 'active',
+        createdAt: '2026-12-03T10:00:00Z',
+      }],
+    }]);
+    render(
+      <MemoryRouter initialEntries={['/dashboard/credentials?section=apps']}>
+        <ThemeProvider>
+          <NotificationProvider>
+            <CredentialsPage />
+          </NotificationProvider>
+        </ThemeProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(screen.getByText('DemoBank')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Send test event' }));
+    await waitFor(() => expect(platformService.testWebhook).toHaveBeenCalledWith('plt_1'));
+    expect(await screen.findByText('Test event received a successful response.')).toBeInTheDocument();
   });
 
   it('shows a newly issued platform secret once with a reveal and copy action', async () => {

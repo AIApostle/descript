@@ -20,6 +20,7 @@ Availability is not a reservation. A concurrent registration may claim the Resid
 | SDK operation | Backend route | Behavior |
 |---|---|---|
 | `client.platforms.create(..., callback_url=...)` | `POST /platforms` | Registers an App, returns its client secret once, and optionally configures a signed event callback URL. |
+| `client.platforms.test_webhook(platform_id)` | `POST /platforms/{platform_id}/webhooks/test` | Sends a signed `webhook.test` event to the App callback and reports whether the endpoint returned 2xx. |
 | `client.platforms.list()` / `get(platform_id)` / `update(...)` | `GET /platforms`, `GET /platforms/{platform_id}`, `PATCH /platforms/{platform_id}` | Manage platform metadata and audience settings. |
 | `client.platforms.rotate_secret(...)` | `POST /platforms/{platform_id}/credentials/rotate` | Rotates the platform credential; the new secret is returned once. |
 | `client.platforms.revoke_credential(...)` | `POST /platforms/{platform_id}/credentials/{credential_id}/revoke` | Revokes one credential. |

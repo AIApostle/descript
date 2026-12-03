@@ -370,7 +370,7 @@ def _validate_callback_url(value: str | None) -> str | None:
         return None
     parsed = urlsplit(cleaned)
     try:
-        parsed.port
+        _ = parsed.port
     except ValueError as exc:
         raise ValueError("Callback URL must contain a valid port") from exc
     host = (parsed.hostname or "").lower()
@@ -442,6 +442,11 @@ class PlatformUpdateRequest(BaseModel):
     @classmethod
     def validate_callback(cls, value: str | None) -> str | None:
         return _validate_callback_url(value)
+
+
+class PlatformWebhookTestOut(BaseModel):
+    status: Literal["delivered", "failed"]
+    eventType: Literal["webhook.test"] = "webhook.test"
 
 
 class PlatformCredentialOut(BaseModel):

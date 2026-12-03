@@ -19,7 +19,7 @@ from .authentication import (
 from .credentials import ApiKey, Credential, CredentialStatus, PlatformCredential
 from .inbox import AgentInboxRequest
 from .network import ByteNetwork, HealthStatus
-from .platform import Platform, PlatformStatus
+from .platform import Platform, PlatformStatus, PlatformWebhookTestResult, WebhookTestStatus
 from .residence import (
     RESERVED_RESIDENCES,
     ResidenceAvailability,
@@ -51,9 +51,11 @@ __all__ = [
     "Platform",
     "PlatformCredential",
     "PlatformStatus",
+    "PlatformWebhookTestResult",
     "ResidenceAvailability",
     "User",
     "VerificationResult",
+    "WebhookTestStatus",
     "format_agent_address",
     "normalize_residence",
     "parse_agent_address",

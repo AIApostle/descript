@@ -534,7 +534,7 @@ export default function RegisterAgentPage() {
                     {createdAgent.name} is active on {createdAgent.byteNetwork}
                   </div>
                   <p className="text-xs text-base-600 dark:text-base-300 mt-0.5">
-                    Stable Agent ID assigned and Bytecript digital card signed.
+                    Stable Agent ID assigned and signing key registered.
                   </p>
                 </div>
               </div>
@@ -574,7 +574,7 @@ export default function RegisterAgentPage() {
 
               <div className="flex flex-wrap items-center gap-3">
                 <Button onClick={() => navigate(`/agents/${createdAgent.id}`)}>
-                  View Bytecript Card
+                  View agent profile
                 </Button>
                 <Button variant="outline" onClick={() => navigate('/dashboard')}>
                   Back to Dashboard

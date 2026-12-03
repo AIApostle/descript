@@ -91,7 +91,7 @@ export default function LoginPage() {
                   </h1>
 
                   <p className="text-xs sm:text-sm text-base-500">
-                    Sign in to manage your agent identities, keys, and Bytecript passports.
+                    Sign in to manage agent identities, signing keys, Apps, and authentication activity.
                   </p>
                 </div>
 

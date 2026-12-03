@@ -40,6 +40,50 @@ def test_platform_callback_url_requires_https_except_local_development() -> None
         )
 
 
+async def test_platform_webhook_test_is_owner_scoped_and_uses_configured_callback(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner = await client.post(
+        "/api/v1/auth/signup",
+        json={"email": "webhook-owner@example.test", "password": "StrongPassword123!", "name": "Owner"},
+    )
+    other = await client.post(
+        "/api/v1/auth/signup",
+        json={"email": "webhook-other@example.test", "password": "StrongPassword123!", "name": "Other"},
+    )
+    owner_headers = {"Authorization": f"Bearer {owner.json()['token']}"}
+    other_headers = {"Authorization": f"Bearer {other.json()['token']}"}
+    app = await client.post(
+        "/api/v1/platforms",
+        headers=owner_headers,
+        json={
+            "name": "Callback App",
+            "slug": "callback-app",
+            "callbackUrl": "https://callback.example.test/events",
+            "allowedAudiences": ["callback.example.test"],
+        },
+    )
+    assert app.status_code == 201, app.text
+    captured: dict[str, object] = {}
+
+    async def fake_deliver(url: str, event_type: str, data: dict) -> bool:
+        captured.update(url=url, event_type=event_type, data=data)
+        return True
+
+    monkeypatch.setattr("backend.routers.platforms.deliver_webhook", fake_deliver)
+    platform_id = app.json()["platform"]["id"]
+    response = await client.post(f"/api/v1/platforms/{platform_id}/webhooks/test", headers=owner_headers)
+    assert response.status_code == 200, response.text
+    assert response.json() == {"status": "delivered", "eventType": "webhook.test"}
+    assert captured == {
+        "url": "https://callback.example.test/events",
+        "event_type": "webhook.test",
+        "data": {"platformId": platform_id, "platformName": "Callback App", "test": True},
+    }
+    denied = await client.post(f"/api/v1/platforms/{platform_id}/webhooks/test", headers=other_headers)
+    assert denied.status_code == 404
+
+
 def _make_ed25519_pair() -> tuple[Ed25519PrivateKey, str, str, str]:
     priv = Ed25519PrivateKey.generate()
     raw_pub = priv.public_key().public_bytes(

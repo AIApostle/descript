@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 PlatformStatus = Literal["active", "suspended", "revoked"]
+WebhookTestStatus = Literal["delivered", "failed"]
 
 
 class Platform(BaseModel):
@@ -28,3 +29,12 @@ class Platform(BaseModel):
     @property
     def platform_id(self) -> str:
         return self.id
+
+
+class PlatformWebhookTestResult(BaseModel):
+    """Result returned after sending a signed test event to an App callback."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    status: WebhookTestStatus
+    eventType: Literal["webhook.test"]

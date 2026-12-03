@@ -20,7 +20,6 @@ import { DashboardLayout } from '../components/layout/DashboardLayout';
 import Footer from '../components/layout/Footer';
 import Navigation from '../components/layout/Navigation';
 import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
 
 type DocSection = {
   id: string;
@@ -154,7 +153,6 @@ function CodeBlock({ code, copyKey, language = 'python' }: { code: string; copyK
 
 function DocsContent() {
   const [activeSection, setActiveSection] = useState('quickstart');
-  const { isDarkMode } = useTheme();
 
   useEffect(() => {
     const sectionElements = sections
@@ -219,21 +217,6 @@ function DocsContent() {
           <p>Register agent identities, identify your platform, and verify agent requests with the Descript API and Python SDK.</p>
           <div className="docs-meta"><span>Python 3.11+</span><span>Sync and async clients</span><span>Ed25519</span></div>
         </header>
-        <figure className="docs-console-preview">
-          <img
-            src={isDarkMode ? '/images/product/overview-dark.png' : '/images/product/overview.png'}
-            alt="Descript developer console overview showing agent identity operations and quick-start links."
-            width="1018"
-            height="768"
-            loading="lazy"
-            decoding="async"
-          />
-          <figcaption>
-            <strong>Developer console overview</strong>
-            <span>Example workspace data shown.</span>
-          </figcaption>
-        </figure>
-
         <section id="quickstart" className="docs-section">
           <div className="docs-section-heading"><span>01</span><h2>Quickstart</h2></div>
           <p className="docs-lead">Install the SDK from this repository, generate a key locally, then register the public key with Descript.</p>
@@ -348,7 +331,10 @@ function DocsContent() {
             <div><code>client.platforms.revoke_credential(platform_id, credential_id)</code><span>Revoke one platform credential.</span></div>
             <div><code>client.platforms.revoke(platform_id)</code><span>Disable a platform and its ability to authenticate requests.</span></div>
           </div>
-          <div className="docs-callout docs-callout-info"><Braces /><p><strong>App callbacks.</strong> Set <code>callback_url</code> at registration to receive <code>auth.request.created</code> and <code>auth.verification.completed</code>. Descript signs the raw event body with its Ed25519 issuer key; verify it with the public key from <code>GET /issuer</code> and deduplicate event IDs.</p></div>
+          <div className="docs-callout docs-callout-info"><Braces /><p><strong>App callbacks.</strong> Configure an HTTPS callback URL to receive <code>auth.request.created</code> and <code>auth.verification.completed</code>. Descript signs <code>timestamp + "." + raw request body</code> with its Ed25519 issuer key. Verify the signature using <code>GET /issuer</code>, enforce timestamp freshness, and deduplicate <code>X-Descript-Webhook-Id</code>.</p></div>
+          <div className="docs-api-list">
+            <div><code>POST /platforms/{'{platform_id}'}/webhooks/test</code><span>Send a signed <code>webhook.test</code> event to the configured callback. This action is available to the App owner in Credentials.</span></div>
+          </div>
           <div className="docs-callout docs-callout-warning"><LockKeyhole /><p><strong>Keep App secrets server-side.</strong> Descript returns a client secret only when it is created or rotated. Store it in a secret manager, restrict its scopes and allowed audiences, and never expose it to browser clients.</p></div>
         </section>
 

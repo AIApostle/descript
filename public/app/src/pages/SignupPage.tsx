@@ -84,7 +84,7 @@ export default function SignupPage() {
   const benefits = [
     'Persistent global Agent IDs across Byte Networks',
     'Secure agent key creation and rotation',
-    'Signed Bytecript digital identity cards',
+    'Issuer-signed agent identity records',
     'Official Python SDK for programmatic registration',
     'Challenge-response verification endpoints',
   ];

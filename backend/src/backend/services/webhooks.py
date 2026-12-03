@@ -47,8 +47,8 @@ async def _check_public_destination(url: str) -> None:
             raise ValueError("Callback URLs cannot resolve to private or reserved network addresses")
 
 
-async def deliver_webhook(callback_url: str, event_type: str, data: dict) -> None:
-    """POST a signed event to a configured App callback. Delivery is retried briefly and never blocks API responses."""
+async def deliver_webhook(callback_url: str, event_type: str, data: dict) -> bool:
+    """POST a signed event to a configured App callback, retrying transient failures briefly."""
     try:
         await _check_public_destination(callback_url)
         created_at = datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
@@ -72,17 +72,19 @@ async def deliver_webhook(callback_url: str, event_type: str, data: dict) -> Non
                 try:
                     async with client.stream("POST", callback_url, content=body, headers=headers) as response:
                         if 200 <= response.status_code < 300:
-                            return
+                            return True
                         if response.status_code < 500:
                             logger.warning("Webhook %s rejected with status %s", envelope["id"], response.status_code)
-                            return
+                            return False
                         if attempt == 2:
                             logger.warning("Webhook %s failed with status %s", envelope["id"], response.status_code)
                 except (httpx.HTTPError, ValueError) as exc:
                     if attempt == 2:
                         logger.warning("Webhook %s delivery failed: %s", envelope["id"], type(exc).__name__)
-                        return
+                        return False
                 if attempt < 2:
                     await asyncio.sleep(2**attempt)
     except (ValueError, OSError) as exc:
         logger.warning("Webhook delivery skipped: %s", str(exc))
+        return False
+    return False

@@ -30,7 +30,7 @@ export default function ValuePropositionSection() {
       features: [
         'Zero server-side private key custody',
         'SHA-256 public key fingerprinting',
-        'Tamper-evident signed Bytecript passport issuance',
+        'Tamper-evident signed agent identity records',
       ],
       glow: 'from-descript-500/20 to-descript-500/0',
     },
@@ -61,7 +61,7 @@ export default function ValuePropositionSection() {
             Cryptographic trust designed for autonomous workflows
           </h2>
           <p className="text-base sm:text-lg text-base-600 dark:text-base-300 leading-relaxed">
-            Eliminate session vulnerability with decentralized verification primitives, portable passports,
+            Eliminate session vulnerability with decentralized verification primitives, portable identity records,
             and complete cryptographic provenance.
           </p>
         </div>

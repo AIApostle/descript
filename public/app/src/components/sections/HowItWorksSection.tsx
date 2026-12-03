@@ -30,12 +30,12 @@ export default function HowItWorksSection() {
     },
     {
       number: '03',
-      title: 'Receive Bytecript Passport',
+      title: 'Receive a Signed Identity Record',
       description:
-        'Descript signs a portable Bytecript credential with the controller seal, embedding claims, lifecycle status, and public key fingerprint.',
+        'Descript signs a portable identity record, embedding agent claims, lifecycle status, and public key fingerprint.',
       code: 'bytecript = client.bytecript.get(agent.id)\n# Cryptographically signed digital credential\nassert bytecript.controller_verified',
       icon: <FileCheck2 className="h-5 w-5" />,
-      badge: 'Bytecript Passport',
+      badge: 'Signed Record',
     },
     {
       number: '04',
@@ -61,7 +61,7 @@ export default function HowItWorksSection() {
             How Descript issues and verifies identities
           </h2>
           <p className="text-base sm:text-lg text-base-600 dark:text-base-300 leading-relaxed">
-            From registration and local key custody to portable Bytecript issuance and challenge signing, every step is mathematically verifiable.
+            From registration and local key custody to signed identity records and challenge signing, every step is mathematically verifiable.
           </p>
         </div>
 

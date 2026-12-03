@@ -26,12 +26,14 @@ from ..schemas import (
     PlatformCredentialWithSecretOut,
     PlatformOut,
     PlatformUpdateRequest,
+    PlatformWebhookTestOut,
 )
 from ..services.bytecript import (
     serialize_audit_event,
     serialize_platform,
     serialize_platform_credential,
 )
+from ..services.webhooks import deliver_webhook
 
 router = APIRouter(prefix="/platforms", tags=["Relying Platforms"])
 
@@ -226,6 +228,35 @@ async def update_platform(
     await db.commit()
     loaded = await _get_owned_platform(platform.id, actor, db)
     return serialize_platform(loaded)
+
+
+@router.post(
+    "/{platform_id}/webhooks/test",
+    response_model=PlatformWebhookTestOut,
+    dependencies=[Depends(rate_limit("platform_webhook_test", max_requests=5, window_seconds=60))],
+)
+async def test_platform_webhook(
+    platform_id: str,
+    actor: AuthActor = Depends(require_developer_session),
+    db: AsyncSession = Depends(get_db),
+) -> PlatformWebhookTestOut:
+    platform = await _get_owned_platform(platform_id, actor, db)
+    if platform.status != "active":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"error": "PLATFORM_INACTIVE", "message": "Activate the App before testing its webhook."},
+        )
+    if not platform.callback_url:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"error": "WEBHOOK_NOT_CONFIGURED", "message": "Configure a callback URL before sending a test event."},
+        )
+    delivered = await deliver_webhook(
+        platform.callback_url,
+        "webhook.test",
+        {"platformId": platform.id, "platformName": platform.name, "test": True},
+    )
+    return PlatformWebhookTestOut(status="delivered" if delivered else "failed")
 
 
 @router.get("/{platform_id}/credentials", response_model=list[PlatformCredentialOut])

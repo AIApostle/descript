@@ -3,7 +3,7 @@ from __future__ import annotations
 import builtins
 
 from .models.credentials import PlatformCredential
-from .models.platform import Platform
+from .models.platform import Platform, PlatformWebhookTestResult
 from .transport.http import AsyncTransport, SyncTransport
 
 
@@ -97,6 +97,11 @@ class SyncPlatformsResource:
             json={},
         )
         return PlatformCredential.model_validate(data)
+
+    def test_webhook(self, platform_id: str) -> PlatformWebhookTestResult:
+        """Send a signed webhook.test event to this App's configured callback."""
+        data = self._t.request("POST", f"/platforms/{platform_id}/webhooks/test", json={})
+        return PlatformWebhookTestResult.model_validate(data)
 
     def revoke(self, platform_id: str, *, reason: str | None = None) -> Platform:
         data = self._t.request(
@@ -198,6 +203,11 @@ class AsyncPlatformsResource:
             json={},
         )
         return PlatformCredential.model_validate(data)
+
+    async def test_webhook(self, platform_id: str) -> PlatformWebhookTestResult:
+        """Send a signed webhook.test event to this App's configured callback."""
+        data = await self._t.request("POST", f"/platforms/{platform_id}/webhooks/test", json={})
+        return PlatformWebhookTestResult.model_validate(data)
 
     async def revoke(self, platform_id: str, *, reason: str | None = None) -> Platform:
         data = await self._t.request(

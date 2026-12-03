@@ -26,3 +26,5 @@ Scoped API keys cannot manage platforms or developer API keys. Those operations 
 ## App callback events
 
 Apps may register an HTTPS callback URL (loopback HTTP is accepted for local development). Descript posts `auth.request.created` after creating an agent Inbox challenge and `auth.verification.completed` after a proof result. Events are best-effort and retried up to three times without blocking the authentication response. Each request is signed with the Descript Ed25519 issuer key over `<timestamp>.<raw request body>`; the matching public key is available from `GET /api/v1/issuer`. Receivers should verify the signature, enforce a short timestamp window, and deduplicate `X-Descript-Webhook-Id` values.
+
+App owners can test a configured callback with `POST /api/v1/platforms/{platform_id}/webhooks/test`. It sends a signed `webhook.test` event and returns `{"status":"delivered","eventType":"webhook.test"}` or `{"status":"failed","eventType":"webhook.test"}`. The test endpoint is rate limited and follows the same callback URL safety checks as regular deliveries.

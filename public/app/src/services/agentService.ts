@@ -221,6 +221,10 @@ export const platformService = {
     return api.patch<Platform>(`/platforms/${encodeURIComponent(platformId)}`, payload);
   },
 
+  testWebhook(platformId: string): Promise<{ status: 'delivered' | 'failed'; eventType: 'webhook.test' }> {
+    return api.post(`/platforms/${encodeURIComponent(platformId)}/webhooks/test`, {});
+  },
+
   revoke(platformId: string, reason?: string): Promise<Platform> {
     return api.post<Platform>(`/platforms/${encodeURIComponent(platformId)}/revoke`, { reason });
   },

@@ -13,7 +13,6 @@ import {
   Menu,
   Moon,
   Network,
-  Plus,
   Settings,
   Sun,
   X,
@@ -241,16 +240,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {actions}
-            {primaryAction ?? (
-              <Link
-                to="/agents/new"
-                className="inline-flex h-9 items-center gap-2 rounded-md bg-descript-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-descript-700 active:translate-y-px sm:text-sm"
-              >
-                <Plus className="h-4 w-4" />
-                <span className="hidden sm:inline">Register Agent</span>
-                <span className="sm:hidden">New agent</span>
-              </Link>
-            )}
+            {primaryAction}
           </div>
         </header>
         <main className="mx-auto w-full max-w-[1500px] px-4 py-6 sm:px-7 sm:py-8">{children}</main>

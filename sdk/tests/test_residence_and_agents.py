@@ -31,7 +31,9 @@ def test_residence_normalization_and_address_formatting():
         parse_agent_address("no-domain-here")
 
 
-def test_server_generated_key_registration_creates_identity_before_provisioning(deterministic_keypair: KeyPair):
+def test_server_generated_key_registration_creates_identity_before_provisioning(
+    deterministic_keypair: KeyPair,
+):
     sent_payloads: list[dict[str, object]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:

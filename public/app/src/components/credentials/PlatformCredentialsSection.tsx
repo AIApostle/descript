@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
 import {
   AlertCircle,
+  CheckCircle2,
   Globe,
   Plus,
   RotateCcw,
+  Send,
   ShieldAlert,
   ShieldOff,
+  Webhook,
+  XCircle,
 } from 'lucide-react';
 import { useNotification } from '../../context/NotificationContext';
 import { platformService } from '../../services/agentService';
@@ -41,6 +45,8 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
   const [rotatingPlatformId, setRotatingPlatformId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [updatingCallback, setUpdatingCallback] = useState(false);
+  const [testingWebhookId, setTestingWebhookId] = useState<string | null>(null);
+  const [webhookTestResults, setWebhookTestResults] = useState<Record<string, 'delivered' | 'failed'>>({});
   const [callbackEditTarget, setCallbackEditTarget] = useState<Platform | null>(null);
   const [callbackDraft, setCallbackDraft] = useState('');
   const [createError, setCreateError] = useState('');
@@ -165,6 +171,21 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
       showToast(err instanceof Error ? err.message : 'Unable to update the callback URL.', 'error');
     } finally {
       setUpdatingCallback(false);
+    }
+  };
+
+  const handleTestWebhook = async (platform: Platform) => {
+    setTestingWebhookId(platform.id);
+    try {
+      const result = await platformService.testWebhook(platform.id);
+      setWebhookTestResults((current) => ({ ...current, [platform.id]: result.status }));
+      if (result.status === 'delivered') showToast('Test event delivered to the App callback.', 'success');
+      else showToast('The callback did not accept the test event. Check its logs and URL.', 'error');
+    } catch (err) {
+      setWebhookTestResults((current) => ({ ...current, [platform.id]: 'failed' }));
+      showToast(err instanceof Error ? err.message : 'Unable to send the test event.', 'error');
+    } finally {
+      setTestingWebhookId(null);
     }
   };
 
@@ -311,26 +332,9 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
                         : ''}
                       </span>
                     </div>
-                    {platform.callbackUrl && (
-                      <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-base-500 dark:text-base-400">
-                        <span>Callback</span>
-                        <code className="break-all">{platform.callbackUrl}</code>
-                        <CopyButton text={platform.callbackUrl} label="Copy callback URL" />
-                      </div>
-                    )}
                   </div>
                   {platform.status === 'active' && (
                     <div className="flex flex-wrap gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setCallbackDraft(platform.callbackUrl || '');
-                          setCallbackEditTarget(platform);
-                        }}
-                      >
-                        {platform.callbackUrl ? 'Edit callback' : 'Add callback'}
-                      </Button>
                       <Button
                         variant="outline"
                         size="sm"
@@ -351,6 +355,68 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
                     </div>
                   )}
                 </div>
+
+                <section className="border-b border-base-200 bg-white px-4 py-4 dark:border-base-800 dark:bg-base-900" aria-label={`${platform.name} webhook settings`}>
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="flex min-w-0 items-start gap-3">
+                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-descript-50 text-descript-700 dark:bg-descript-950/60 dark:text-descript-300"><Webhook className="h-4 w-4" /></span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-sm font-semibold text-base-900 dark:text-base-100">Webhook settings</h3>
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${platform.callbackUrl ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-base-100 text-base-600 dark:bg-base-800 dark:text-base-300'}`}>
+                            {platform.callbackUrl ? 'Enabled' : 'Not configured'}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-base-500 dark:text-base-400">Signed events sent to your App backend when an authentication request is created or verified.</p>
+                      </div>
+                    </div>
+                    {platform.status === 'active' && (
+                      <div className="flex flex-wrap gap-2">
+                        <Button variant="outline" size="sm" onClick={() => {
+                          setCallbackDraft(platform.callbackUrl || '');
+                          setCallbackEditTarget(platform);
+                        }}>
+                          {platform.callbackUrl ? 'Edit endpoint' : 'Configure endpoint'}
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          icon={<Send className="h-3.5 w-3.5" />}
+                          loading={testingWebhookId === platform.id}
+                          disabled={!platform.callbackUrl}
+                          onClick={() => void handleTestWebhook(platform)}
+                        >
+                          Send test event
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(220px,.8fr)]">
+                    <div className="min-w-0 rounded-lg border border-base-200 bg-base-50/70 px-3 py-3 dark:border-base-800 dark:bg-base-950/60">
+                      <div className="text-[10px] font-medium uppercase tracking-wide text-base-400">Callback endpoint</div>
+                      {platform.callbackUrl ? (
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                          <code className="min-w-0 break-all text-xs text-base-800 dark:text-base-200">{platform.callbackUrl}</code>
+                          <CopyButton text={platform.callbackUrl} label="Copy endpoint" />
+                        </div>
+                      ) : <p className="mt-1 text-xs text-base-500">No callback URL configured.</p>}
+                    </div>
+                    <div className="rounded-lg border border-base-200 bg-base-50/70 px-3 py-3 dark:border-base-800 dark:bg-base-950/60">
+                      <div className="text-[10px] font-medium uppercase tracking-wide text-base-400">Subscribed events</div>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        <code className="rounded bg-white px-2 py-1 text-[10px] text-base-700 dark:bg-base-900 dark:text-base-200">auth.request.created</code>
+                        <code className="rounded bg-white px-2 py-1 text-[10px] text-base-700 dark:bg-base-900 dark:text-base-200">auth.verification.completed</code>
+                      </div>
+                    </div>
+                  </div>
+                  {webhookTestResults[platform.id] && (
+                    <div className={`mt-3 flex items-center gap-2 text-xs ${webhookTestResults[platform.id] === 'delivered' ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-300'}`} role="status">
+                      {webhookTestResults[platform.id] === 'delivered' ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
+                      {webhookTestResults[platform.id] === 'delivered' ? 'Test event received a successful response.' : 'Test event delivery failed. Check the endpoint response and server logs.'}
+                    </div>
+                  )}
+                  <p className="mt-3 text-[11px] leading-relaxed text-base-500 dark:text-base-400">Verify the Ed25519 signature with the public key from <code>GET /api/v1/issuer</code>. Include timestamp freshness and webhook ID replay checks in your receiver.</p>
+                </section>
 
                 <div className="divide-y divide-base-200 dark:divide-base-800">
                   {platform.credentials.length === 0 ? (

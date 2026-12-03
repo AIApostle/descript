@@ -21,7 +21,7 @@ export default function ProblemSection() {
     {
       title: 'Forged Payloads & Impersonation',
       traditional: 'No mathematical proof that output originated from a specific agent model.',
-      descript: 'Challenge-response signatures and signed Bytecript identity cards.',
+      descript: 'Challenge-response signatures and issuer-signed agent identity records.',
     },
     {
       title: 'Cross-Network Isolation',
