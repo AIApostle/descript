@@ -88,7 +88,7 @@ function App() {
                   />
                   <Route
                     path="/networks"
-                    element={<AuthGuard><ResourceDirectoryPage /></AuthGuard>}
+                    element={<AuthGuard><Navigate to="/agents" replace /></AuthGuard>}
                   />
                   <Route
                     path="/dashboard/credentials"

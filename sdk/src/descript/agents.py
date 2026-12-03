@@ -18,11 +18,15 @@ def _validate_agent_create_inputs(
     byte_network: str,
     residence: str,
 ) -> None:
+    _validate_agent_identity_inputs(name=name, byte_network=byte_network, residence=residence)
+    parse_public_key_bytes(public_key)
+
+
+def _validate_agent_identity_inputs(*, name: str, byte_network: str, residence: str) -> None:
     if not name or not name.strip():
         raise ValidationError("Agent display name is required", code="INVALID_AGENT_NAME")
     if not byte_network or not byte_network.strip():
         raise ValidationError("byte_network slug is required", code="INVALID_NETWORK")
-    parse_public_key_bytes(public_key)
     normalize_residence(residence)
 
 
@@ -162,6 +166,38 @@ class SyncAgentsResource:
             idempotency_key=idempotency_key,
         )
         return agent, keypair
+
+    def create_with_server_generated_key(
+        self,
+        *,
+        name: str,
+        byte_network: str,
+        residence: str,
+        description: str | None = None,
+        agent_type: str | None = None,
+        framework: str | None = None,
+        capabilities: builtins.list[str] | None = None,
+        public_metadata: dict[str, Any] | None = None,
+    ) -> tuple[Agent, KeyPair]:
+        """Create an identity, then provision a key server-side and return it once.
+
+        Local key generation via :meth:`create_with_generated_key` is preferred for
+        production agents. This convenience flow uses the backend's one-time
+        private-key response and never stores the private key server-side.
+        """
+        _validate_agent_identity_inputs(name=name, byte_network=byte_network, residence=residence)
+        payload = {
+            "name": name,
+            "description": description,
+            "byteNetwork": byte_network,
+            "residence": normalize_residence(residence),
+            "agentType": agent_type,
+            "framework": framework,
+            "capabilities": capabilities or [],
+            "publicMetadata": public_metadata or {},
+        }
+        result = self._t.request("POST", "/agents/register", json=payload)
+        return Agent.model_validate(result["agent"]), KeyPair.from_pem(result["privateKeyPem"])
 
     def update(
         self,
@@ -330,6 +366,38 @@ class AsyncAgentsResource:
             idempotency_key=idempotency_key,
         )
         return agent, keypair
+
+    async def create_with_server_generated_key(
+        self,
+        *,
+        name: str,
+        byte_network: str,
+        residence: str,
+        description: str | None = None,
+        agent_type: str | None = None,
+        framework: str | None = None,
+        capabilities: builtins.list[str] | None = None,
+        public_metadata: dict[str, Any] | None = None,
+    ) -> tuple[Agent, KeyPair]:
+        """Create an identity, then provision a key server-side and return it once.
+
+        Local key generation via :meth:`create_with_generated_key` is preferred for
+        production agents. This convenience flow uses the backend's one-time
+        private-key response and never stores the private key server-side.
+        """
+        _validate_agent_identity_inputs(name=name, byte_network=byte_network, residence=residence)
+        payload = {
+            "name": name,
+            "description": description,
+            "byteNetwork": byte_network,
+            "residence": normalize_residence(residence),
+            "agentType": agent_type,
+            "framework": framework,
+            "capabilities": capabilities or [],
+            "publicMetadata": public_metadata or {},
+        }
+        result = await self._t.request("POST", "/agents/register", json=payload)
+        return Agent.model_validate(result["agent"]), KeyPair.from_pem(result["privateKeyPem"])
 
     async def update(
         self,

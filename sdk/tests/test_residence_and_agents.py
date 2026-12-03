@@ -31,6 +31,61 @@ def test_residence_normalization_and_address_formatting():
         parse_agent_address("no-domain-here")
 
 
+def test_server_generated_key_registration_creates_identity_before_provisioning(deterministic_keypair: KeyPair):
+    sent_payloads: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST"
+        assert request.url.path == "/api/v1/agents/register"
+        body = json.loads(request.content.decode())
+        sent_payloads.append(body)
+        return httpx.Response(
+            201,
+            json={
+                "agent": {
+                    "id": "agent_server",
+                    "name": body["name"],
+                    "byteNetwork": body["byteNetwork"],
+                    "residence": body["residence"],
+                    "address": "server-agent@developer-devtools.descript.id",
+                    "status": "active",
+                    "createdAt": "2026-12-03T12:00:00Z",
+                    "updatedAt": "2026-12-03T12:00:00Z",
+                    "credentials": [{
+                        "id": "cred_server",
+                        "agentId": "agent_server",
+                        "algorithm": "ed25519",
+                        "publicKey": deterministic_keypair.public_key,
+                        "publicKeyPem": deterministic_keypair.public_key_pem,
+                        "fingerprint": deterministic_keypair.fingerprint,
+                        "publicKeyFingerprint": deterministic_keypair.fingerprint,
+                        "status": "active",
+                        "createdAt": "2026-12-03T12:00:00Z",
+                    }],
+                },
+                "privateKeyPem": deterministic_keypair.private_key_pem,
+                "privateKeyBase64": deterministic_keypair.private_key_b64,
+            },
+        )
+
+    http = httpx.Client(base_url="http://testserver", transport=httpx.MockTransport(handler))
+    with Descript(
+        api_key="dsc_test",
+        base_url="http://testserver",
+        environment="development",
+        http_client=http,
+    ) as client:
+        agent, keypair = client.agents.create_with_server_generated_key(
+            name="Server Agent",
+            byte_network="developer-devtools",
+            residence="server-agent",
+        )
+
+    assert agent.id == "agent_server"
+    assert keypair.private_key_pem == deterministic_keypair.private_key_pem
+    assert "publicKey" not in sent_payloads[0]
+
+
 def test_agent_creation_never_sends_private_key_and_blocks_immutable_updates(deterministic_keypair: KeyPair):
     sent_payloads: list[dict[str, object]] = []
 

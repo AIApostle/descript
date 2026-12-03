@@ -173,11 +173,11 @@ Within one database transaction:
 2. Normalize Residence.
 3. Insert permanent reservation under unique `(network_id, normalized_residence)`.
 4. Create Agent with immutable ID and reservation link.
-5. Create public-key credential.
+5. For local-key registration, validate and create the public-key credential. For server-provisioned dashboard registration, generate the Ed25519 key only after the Agent row is flushed, then create its public-key credential.
 6. Append audit event.
 7. Commit.
 
-If any step fails, roll back the entire transaction. A successful reservation is never released later.
+For server-provisioned registration, return the private key only in the successful response; never persist or log it. If any step fails, roll back the entire transaction. A successful reservation is never released later.
 
 ## 6. Challenge Protocol
 

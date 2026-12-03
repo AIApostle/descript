@@ -214,6 +214,42 @@ async def test_api_key_scopes_and_owner_isolation(client: AsyncClient):
     assert (await client.get("/api/v1/agents", headers=read_headers)).status_code == 401
 
 
+async def test_server_provisioning_registers_agent_then_returns_key_once(client: AsyncClient):
+    owner = await client.post(
+        "/api/v1/auth/signup",
+        json={"email": "provision-owner@example.com", "password": "StrongPassword123!", "name": "Owner"},
+    )
+    owner_headers = {"Authorization": f"Bearer {owner.json()['token']}"}
+
+    created = await client.post(
+        "/api/v1/agents/register",
+        headers=owner_headers,
+        json={"name": "Provisioned Agent", "byteNetwork": "kiroween", "residence": "provisioned-agent"},
+    )
+    assert created.status_code == 201, created.text
+    result = created.json()
+    agent_id = result["agent"]["id"]
+    assert result["agent"]["address"] == "provisioned-agent@kiroween-residence.descript.id"
+    assert result["agent"]["status"] == "active"
+    assert len(result["agent"]["credentials"]) == 1
+    assert result["agent"]["credentials"][0]["publicKey"]
+    assert result["privateKeyPem"].startswith("-----BEGIN PRIVATE KEY-----")
+
+    fetched = await client.get(f"/api/v1/agents/{agent_id}", headers=owner_headers)
+    assert fetched.status_code == 200
+    assert fetched.json()["status"] == "active"
+    assert len(fetched.json()["credentials"]) == 1
+    assert "privateKeyPem" not in fetched.json()
+    assert "privateKeyBase64" not in fetched.json()
+
+    duplicate = await client.post(
+        "/api/v1/agents/register",
+        headers=owner_headers,
+        json={"name": "Duplicate Residence", "byteNetwork": "kiroween", "residence": "provisioned-agent"},
+    )
+    assert duplicate.status_code == 409
+
+
 async def test_full_agent_lifecycle_and_verification(client: AsyncClient):
     # 1. Signup and login
     signup_resp = await client.post(

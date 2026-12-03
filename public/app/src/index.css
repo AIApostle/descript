@@ -857,9 +857,9 @@
   .docs-public-main { width: min(1220px, 100%); margin: 0 auto; padding: 100px 24px 72px; }
   .docs-public-top { height: 32px; }
   .docs-back-link { color: #6d7787; font-size: 10px; }
-  .docs-shell { display: grid; grid-template-columns: 210px minmax(0, 760px); justify-content: center; gap: 58px; }
+  .docs-shell { display: grid; grid-template-columns: minmax(190px, 210px) minmax(0, 760px); justify-content: center; gap: 24px; }
   .docs-sidebar { position: sticky; top: 90px; align-self: start; max-height: calc(100vh - 110px); overflow-y: auto; }
-  .docs-sidebar-heading { min-height: 27px; margin-bottom: 8px; padding: 0 3px 0 0; display: flex; align-items: center; justify-content: space-between; }
+  .docs-sidebar-heading { min-height: 27px; margin-bottom: 8px; padding: 0 3px 0 0; display: flex; align-items: center; justify-content: flex-start; }
   .docs-sidebar-title { margin: 0 0 0 10px; color: #8992a0; font-size: 9px; font-weight: 650; letter-spacing: .12em; }
   .docs-sidebar-nav { display: grid; gap: 2px; }
   .docs-nav-item { width: 100%; min-height: 35px; padding: 0 9px; display: flex; align-items: center; gap: 9px; color: #747f8f; border-radius: 6px; text-align: left; font-size: 10px; transition: background 160ms ease, color 160ms ease; }
@@ -1000,7 +1000,7 @@
     .workflow-steps { display: grid; grid-template-columns: 1fr 1fr; }
     .workflow-step { border-right: 1px solid #222936; }
     .audience-panel { min-height: 405px; }
-    .docs-shell { grid-template-columns: 165px minmax(0, 1fr); gap: 27px; }
+    .docs-shell { grid-template-columns: 155px minmax(0, 1fr); gap: 18px; }
     .docs-endpoint-row { grid-template-columns: 88px minmax(190px, .9fr) 1fr; }
   }
 

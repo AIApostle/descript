@@ -178,6 +178,10 @@ class AgentCreateRequest(BaseModel):
         return cleaned
 
 
+class AgentServerProvisionRequest(AgentCreateRequest):
+    publicKey: str | None = None
+
+
 class AgentBulkItem(BaseModel):
     name: str
     description: str | None = None
@@ -330,13 +334,10 @@ class ApiKeyCreateResponse(ApiKeyOut):
     secret: str
 
 
-class ServerKeypairProvisionOut(BaseModel):
-    algorithm: Literal["ed25519"] = "ed25519"
-    publicKey: str
-    publicKeyPem: str
+class ProvisionedAgentOut(BaseModel):
+    agent: AgentOut
     privateKeyBase64: str
     privateKeyPem: str
-    fingerprint: str
 
 
 # ---------------------------------------------------------------------------

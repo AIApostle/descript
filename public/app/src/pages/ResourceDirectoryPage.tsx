@@ -9,44 +9,17 @@ import {
 import { Link, useLocation } from 'react-router-dom';
 import { DashboardLayout } from '../components/layout/DashboardLayout';
 import { useAgents } from '../context/AgentContext';
-import { agentService, networkService } from '../services/agentService';
+import { agentService } from '../services/agentService';
 import { api } from '../services/api';
-import type { AgentInboxItem, AuditEvent, ByteNetwork } from '../types/agent';
+import type { AgentInboxItem, AuditEvent } from '../types/agent';
 import { formatRelativeTime } from '../utils/formatting';
 
-type ViewPath = '/networks' | '/activity' | '/inboxes';
+type ViewPath = '/activity' | '/inboxes';
 
 const pageDetails: Record<ViewPath, { title: string; subtitle: string }> = {
-  '/networks': { title: 'Networks', subtitle: 'Namespaces for agent identities and Residences' },
   '/activity': { title: 'Activity', subtitle: 'Agent authentication and verification events' },
   '/inboxes': { title: 'Inbox', subtitle: 'Platform authentication requests delivered to your agents' },
 };
-
-function NetworkDirectory() {
-  const [networks, setNetworks] = useState<ByteNetwork[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    networkService.list().then(setNetworks).catch((err: unknown) => {
-      setError(err instanceof Error ? err.message : 'Unable to load Networks.');
-    }).finally(() => setLoading(false));
-  }, []);
-
-  if (loading) return <div className="resource-state">Loading Networks…</div>;
-  if (error) return <div className="resource-error"><AlertCircle />{error}</div>;
-  if (!networks.length) return <div className="resource-state">No Networks are available to this account.</div>;
-  return (
-    <div className="resource-table">
-      <div className="resource-table-head"><span>Network</span><span>Slug</span><span>Residence domain</span><span>Visibility</span></div>
-      {networks.map((network) => (
-        <div className="resource-table-row" key={network.slug}>
-          <strong>{network.name}</strong><code>{network.slug}</code><span>{network.residenceDomain}</span><span>{network.isPublic ? 'Public' : 'Restricted'}</span>
-          <p>{network.description}</p>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 function InboxDirectory() {
   const { agents } = useAgents();
@@ -157,7 +130,6 @@ function ActivityDirectory() {
 
 function ResourceDirectoryBody({ path }: { path: ViewPath }) {
   switch (path) {
-    case '/networks': return <NetworkDirectory />;
     case '/activity': return <ActivityDirectory />;
     case '/inboxes': return <InboxDirectory />;
   }

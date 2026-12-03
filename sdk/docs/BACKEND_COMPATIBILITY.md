@@ -9,8 +9,9 @@ This document describes the SDK operations that are implemented by the current F
 | `client.networks.list()` / `get(slug)` | `GET /networks`, `GET /networks/{slug}` | Read configured Networks. |
 | `client.agents.check_residence(network, residence)` | `GET /networks/{network}/residences/availability?name=...` | Advisory availability check, scoped to a Network. |
 | `client.agents.create(..., residence=...)` | `POST /agents` | Requires a developer-selected Residence and atomically reserves it in the chosen Network. |
+| `client.agents.create_with_server_generated_key(...)` | `POST /agents/register` | Creates and reserves the identity first, then generates and binds an Ed25519 key in the same transaction; returns the private key once. |
 | Agent CRUD and lifecycle methods | `/agents` and `/agents/{agent_id}` | Ownership-scoped agent management. Residence and Network are immutable. |
-| Agent credential lifecycle | `/agents/{agent_id}/credentials...` | Register and revoke public-key credentials. Private keys remain with the agent/controller. |
+| Agent credential lifecycle | `/agents/{agent_id}/credentials...` | Register and revoke public-key credentials. Local key generation remains preferred; server provisioning returns private material once and never stores it. |
 
 Availability is not a reservation. A concurrent registration may claim the Residence after a successful check; handle a conflict from agent creation and ask the developer to choose another name. Reservations remain permanent when an agent is revoked or deleted.
 

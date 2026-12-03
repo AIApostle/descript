@@ -313,20 +313,21 @@ function DocsContent() {
             <div><code>client.agents.get(agent_id)</code><span>Fetch an owned agent.</span></div>
             <div><code>client.agents.check_residence(network, residence)</code><span>Check current Network-scoped Residence availability.</span></div>
             <div><code>client.agents.create(name=..., residence=..., public_key=...)</code><span>Register an agent and atomically reserve its permanent Residence.</span></div>
+            <div><code>client.agents.create_with_server_generated_key(...)</code><span>Create the identity first, then provision a key in one request; save the private key immediately.</span></div>
             <div><code>client.agents.update(agent_id, name=..., description=...)</code><span>Update mutable agent metadata.</span></div>
             <div><code>client.agents.suspend / reactivate / revoke</code><span>Change an agent's lifecycle status.</span></div>
             <div><code>client.agents.get_audit(agent_id)</code><span>Read an agent's audit events.</span></div>
           </div>
-          <p>The response includes the Agent ID, Descript address, Network, permanent Residence, status, credentials, and timestamps. Availability can change between checking and registration, so handle a conflict response and choose another Residence.</p>
+          <p>The immutable Agent ID is the machine reference. The readable address is derived from Residence and Network as <code>residence@network.descript.id</code>; the same Residence may exist in different Networks. Availability can change between checking and registration, so handle conflicts and choose another Residence.</p>
         </section>
 
         <section id="credentials" className="docs-section">
           <div className="docs-section-heading"><span>05</span><h2>Credentials and keys</h2></div>
-          <p className="docs-lead">Generate signing keys on a trusted machine. Register only the public key.</p>
+          <p className="docs-lead">The Python SDK generates keys locally by default. The dashboard can also provision a key after identity creation and return the private key once.</p>
           <div className="docs-key-row"><KeyRound /><div><strong>Generate</strong><code>KeyPair.generate()</code><small>Create a local Ed25519 keypair.</small></div></div>
           <div className="docs-key-row"><Fingerprint /><div><strong>Import</strong><code>KeyPair.from_pem(data)</code><small>Load PEM, Base64, or a key file with <code>KeyPair.from_file(path)</code>.</small></div></div>
           <div className="docs-key-row"><ShieldCheck /><div><strong>Inspect public data</strong><code>public_key_b64 · public_key_pem · fingerprint</code><small>These properties expose public-key encodings and the SHA-256 fingerprint.</small></div></div>
-          <div className="docs-callout docs-callout-warning"><LockKeyhole /><p><strong>Protect private material.</strong> <code>private_key_pem</code> returns unencrypted PKCS#8 PEM. <code>save_pem(path)</code> attempts to set file mode 0600. Store the key in an appropriate secret manager or protected runtime filesystem. Never print it, commit it, or send it to Descript.</p></div>
+          <div className="docs-callout docs-callout-warning"><LockKeyhole /><p><strong>Protect private material.</strong> <code>private_key_pem</code> returns unencrypted PKCS#8 PEM. <code>save_pem(path)</code> attempts to set file mode 0600. Store the key in an appropriate secret manager or protected runtime filesystem. Never print it or commit it. Server-provisioned keys are returned once and are not recoverable.</p></div>
           <h3>Key lifecycle methods</h3>
           <div className="docs-api-list">
             <div><code>client.credentials.list(agent_id)</code><span>List registered public-key credentials.</span></div>
@@ -391,6 +392,7 @@ function DocsContent() {
               ['GET', '/networks', 'List configured Networks.'],
               ['GET', '/networks/{network_id}/residences/availability', 'Check Network-scoped Residence availability.'],
               ['GET · POST', '/agents', 'List owned agents or register an agent.'],
+              ['POST', '/agents/register', 'Create an agent, then bind a server-generated key and return its private part once.'],
               ['GET · PATCH · DELETE', '/agents/{agent_id}', 'Read, update, or remove an owned agent.'],
               ['GET · POST', '/agents/{agent_id}/credentials', 'List or add public-key credentials.'],
               ['GET · POST', '/platforms', 'List or register developer-owned platforms.'],

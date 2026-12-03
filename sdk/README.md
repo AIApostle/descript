@@ -75,6 +75,8 @@ with Descript(
     print(f"Registered {agent.id} on {agent.byte_network} ({agent.residence})")
 ```
 
+For dashboard-style registration, the SDK also offers `client.agents.create_with_server_generated_key(...)`. It creates the identity first, then has the backend bind an Ed25519 key and return its private part once. Local generation above remains preferred for production agent runtimes.
+
 ---
 
 ## 5. Agent Developer Integration

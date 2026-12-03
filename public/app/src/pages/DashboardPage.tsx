@@ -1,5 +1,6 @@
-import { Activity, Bot, KeyRound, Network, Plus, ShieldCheck } from 'lucide-react';
+import { Activity, AlertCircle, Bot, KeyRound, Network, Plus, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { useState } from 'react';
 import { DashboardLayout } from '../components/layout/DashboardLayout';
 import { useAgents } from '../context/AgentContext';
 import { formatRelativeTime, truncateMiddle } from '../utils/formatting';
@@ -11,10 +12,16 @@ export default function DashboardPage() {
     (total, agent) => total + agent.credentials.filter((credential) => credential.status === 'active').length,
     0
   );
+  const [networkFilter, setNetworkFilter] = useState('all');
+  const visibleAgents = networkFilter === 'all'
+    ? agents
+    : agents.filter((agent) => agent.byteNetwork === networkFilter);
+  const needsAttention = agents.filter((agent) => agent.status !== 'active').length;
 
   const metrics = [
     { label: 'Agents', value: agents.length, loading: isLoading, icon: <Bot className="h-4 w-4" /> },
     { label: 'Active', value: activeAgents, loading: isLoading, icon: <Activity className="h-4 w-4" /> },
+    { label: 'Needs attention', value: needsAttention, loading: isLoading, icon: <AlertCircle className="h-4 w-4" /> },
     { label: 'Networks', value: networks.length, loading: isNetworksLoading, icon: <Network className="h-4 w-4" /> },
     { label: 'Agent public keys', value: activeAgentKeys, loading: isLoading, icon: <KeyRound className="h-4 w-4" /> },
   ];
@@ -24,7 +31,7 @@ export default function DashboardPage() {
       title="Overview"
       subtitle="Identity and authentication operations"
     >
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-base-200 bg-base-200 xl:grid-cols-4 dark:border-base-800 dark:bg-base-800">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-base-200 bg-base-200 xl:grid-cols-5 dark:border-base-800 dark:bg-base-800">
         {metrics.map((metric) => (
           <div key={metric.label} className="bg-white px-5 py-5 dark:bg-base-900">
             <div className="flex items-center gap-2 text-xs font-medium text-base-500 dark:text-base-400">
@@ -49,9 +56,19 @@ export default function DashboardPage() {
               <h2 className="text-sm font-semibold text-base-950 dark:text-white">Agents</h2>
               <p className="text-xs text-base-500 dark:text-base-400">Recently registered identities</p>
             </div>
-            <Link to="/agents" className="text-xs font-semibold text-descript-600 hover:text-descript-700 dark:text-descript-400">
-              View all
-            </Link>
+            <div className="flex items-center gap-3">
+              <label htmlFor="overview-network" className="sr-only">Filter agents by Network</label>
+              <select
+                id="overview-network"
+                value={networkFilter}
+                onChange={(event) => setNetworkFilter(event.target.value)}
+                className="max-w-40 rounded-md border border-base-200 bg-white px-2 py-1.5 text-xs text-base-700 dark:border-base-700 dark:bg-base-950 dark:text-base-200"
+              >
+                <option value="all">All Networks</option>
+                {networks.map((network) => <option key={network.slug} value={network.slug}>{network.name}</option>)}
+              </select>
+              <Link to="/agents" className="text-xs font-semibold text-descript-600 hover:text-descript-700 dark:text-descript-400">All agents</Link>
+            </div>
           </div>
 
           {error ? (
@@ -68,12 +85,12 @@ export default function DashboardPage() {
                 </div>
               ))}
             </div>
-          ) : agents.length === 0 && !isLoading ? (
+          ) : visibleAgents.length === 0 && !isLoading ? (
             <div className="flex min-h-[300px] flex-col items-center justify-center px-6 text-center">
               <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-base-100 text-base-700 dark:bg-base-800 dark:text-base-200">
                 <Bot className="h-5 w-5" />
               </div>
-              <h3 className="text-base font-semibold text-base-950 dark:text-white">No agents registered</h3>
+              <h3 className="text-base font-semibold text-base-950 dark:text-white">{agents.length ? 'No agents in this Network' : 'No agents registered'}</h3>
               <p className="mt-2 max-w-sm text-sm leading-relaxed text-base-600 dark:text-base-400">
                 Give an agent a permanent identity and add the key it uses to prove who it is.
               </p>
@@ -84,7 +101,7 @@ export default function DashboardPage() {
             </div>
           ) : (
             <div className="divide-y divide-base-200 dark:divide-base-800">
-              {agents.slice(0, 6).map((agent) => {
+              {visibleAgents.slice(0, 6).map((agent) => {
                 const statusClass = agent.status === 'active'
                   ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
                   : agent.status === 'revoked' || agent.status === 'compromised'

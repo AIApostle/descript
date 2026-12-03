@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   Download,
   Info,
-  RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -18,8 +17,7 @@ import { Card } from '../components/ui/Card';
 import { TextField } from '../components/ui/TextField';
 import { useAgents } from '../context/AgentContext';
 import { useNotification } from '../context/NotificationContext';
-import { useKeyGeneration } from '../hooks/useKeyGeneration';
-import { networkService } from '../services/agentService';
+import { agentService, networkService } from '../services/agentService';
 import type { Agent, ResidenceAvailability } from '../types/agent';
 import { downloadTextFile } from '../utils/download';
 import { validateAgentName, validateDescription } from '../utils/validators';
@@ -34,12 +32,14 @@ export default function RegisterAgentPage() {
     loadNetworks,
     registrationData,
     setRegistrationData,
-    createAgent,
+    upsertAgentInState,
     resetRegistration,
+    loadAgents,
   } = useAgents();
   const { showToast } = useNotification();
-  const { keypair, isGenerating, generate, clear } = useKeyGeneration();
   const navigate = useNavigate();
+  const [keypair, setKeypair] = useState<{ privateKeyPem: string; publicKey: string } | null>(null);
+  const [isGenerating, setIsGenerating] = useState(false);
 
   const [step, setStep] = useState<WizardStep>('details');
   const [capabilitiesInput, setCapabilitiesInput] = useState(
@@ -135,35 +135,39 @@ export default function RegisterAgentPage() {
     setRegistrationData({ keypairSource: 'generate' });
     setSavedConfirmed(false);
     setStep('generate');
-    if (!keypair) {
-      await generate();
-    }
-  };
-
-  const handleSubmitRegistration = async (publicKey: string) => {
     setSubmitting(true);
     try {
-      const agent = await createAgent({
+      setIsGenerating(true);
+      const provisioned = await agentService.registerWithGeneratedKey({
         name: registrationData.agentName.trim(),
         description: registrationData.description?.trim() || undefined,
         byteNetwork: registrationData.byteNetwork,
         residence: registrationData.residence.trim(),
-        publicKey,
-        algorithm: 'ed25519',
         agentType: registrationData.agentType,
         capabilities: registrationData.capabilities,
         credentialLabel: registrationData.credentialLabel || 'Primary Key',
       });
-      setCreatedAgent(agent);
-      clear();
-      resetRegistration();
-      setStep('confirmed');
-      showToast('Agent identity registered and Bytecript issued', 'success');
+      setCreatedAgent(provisioned.agent);
+      setKeypair({
+        privateKeyPem: provisioned.privateKeyPem,
+        publicKey: provisioned.agent.credentials[0].publicKey,
+      });
+      upsertAgentInState(provisioned.agent);
+      await loadAgents();
+      showToast('Agent identity created and its key generated', 'success');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Agent registration failed', 'error');
+      showToast(err instanceof Error ? err.message : 'Agent setup failed', 'error');
     } finally {
+      setIsGenerating(false);
       setSubmitting(false);
     }
+  };
+
+  const handleSubmitRegistration = () => {
+    if (!savedConfirmed || !createdAgent || !keypair) return;
+    resetRegistration();
+    setKeypair(null);
+    setStep('confirmed');
   };
 
   const stepIndex = step === 'details' ? 1 : step === 'generate' ? 2 : 3;
@@ -410,20 +414,30 @@ export default function RegisterAgentPage() {
 
         {step === 'generate' && (
           <Card
-            title="Your private key"
-            subtitle="Created in your browser. It is never stored on or sent to Descript."
+            title="Agent signing key"
+            subtitle="Your agent uses this Ed25519 private key to sign authentication challenges. It is not a dashboard password. Descript generates it after identity creation and returns it once."
           >
             <div className="space-y-5">
               <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 flex items-start gap-3">
                 <AlertTriangle className="h-5 w-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
                 <div className="text-xs text-red-800 dark:text-red-200 leading-relaxed">
-                  <strong>IMPORTANT:</strong> This is the ONLY time you will see your private key. Download or copy it now. If lost, you will need to rotate credentials.
+                  <strong>IMPORTANT:</strong> This is the only time Descript returns this private key. Save it securely now. If lost, rotate the credential.
                 </div>
               </div>
 
-              {isGenerating || !keypair ? (
+              {isGenerating || submitting ? (
                 <div className="py-10 text-center text-sm text-base-500">
-                  Creating your key...
+                  {createdAgent ? 'Generating a key for your registered agent…' : 'Registering your agent…'}
+                </div>
+              ) : !keypair ? (
+                <div className="space-y-4 py-6 text-center">
+                  <p className="text-sm text-base-600 dark:text-base-300">
+                    {createdAgent ? `${createdAgent.address || createdAgent.residence} was registered, but its key could not be delivered.` : 'Registration could not be confirmed. Check My Agents before retrying. If the identity appears, add a replacement key from its profile; the original private key cannot be recovered.'}
+                  </p>
+                  <Link to="/agents" className="text-sm font-medium text-descript-700 underline dark:text-descript-300">Check My Agents</Link>
+                  <Button onClick={() => void handleChooseGenerate()} loading={submitting}>
+                    Retry registration
+                  </Button>
                 </div>
               ) : (
                 <>
@@ -433,17 +447,6 @@ export default function RegisterAgentPage() {
                         Private key
                       </span>
                       <div className="flex items-center gap-2">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          icon={<RefreshCw className="h-3.5 w-3.5" />}
-                          onClick={() => {
-                            setSavedConfirmed(false);
-                            generate();
-                          }}
-                        >
-                          Regenerate
-                        </Button>
                         <Button
                           variant="outline"
                           size="sm"
@@ -510,9 +513,9 @@ export default function RegisterAgentPage() {
                       loading={submitting}
                       disabled={!savedConfirmed || !permanentConfirmed}
                       icon={<ShieldCheck className="h-4 w-4" />}
-                      onClick={() => handleSubmitRegistration(keypair.publicKey)}
+                      onClick={handleSubmitRegistration}
                     >
-                      Register Agent
+                      Finish registration
                     </Button>
                   </div>
                 </>
@@ -531,7 +534,7 @@ export default function RegisterAgentPage() {
                     {createdAgent.name} is active on {createdAgent.byteNetwork}
                   </div>
                   <p className="text-xs text-base-600 dark:text-base-300 mt-0.5">
-                    Canonical Agent ID assigned and Bytecript digital card signed.
+                    Stable Agent ID assigned and Bytecript digital card signed.
                   </p>
                 </div>
               </div>
@@ -547,6 +550,27 @@ export default function RegisterAgentPage() {
                   {createdAgent.id}
                 </div>
               </div>
+
+              <div className="p-4 rounded-xl bg-base-50 dark:bg-base-950 border border-base-200 dark:border-base-800">
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-xs font-medium text-base-500 dark:text-base-400">Descript address</span>
+                  <CopyButton text={createdAgent.address || createdAgent.residence} label="Copy address" />
+                </div>
+                <div className="font-mono text-sm text-base-900 dark:text-base-100 break-all">
+                  {createdAgent.address || createdAgent.residence}
+                </div>
+                <p className="mt-2 text-xs text-base-500 dark:text-base-400">Derived from the Residence and Network. The Agent ID above remains its stable machine identifier.</p>
+              </div>
+
+              {createdAgent.credentials[0] && (
+                <div className="p-4 rounded-xl bg-base-50 dark:bg-base-950 border border-base-200 dark:border-base-800">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-xs font-medium text-base-500 dark:text-base-400">Public key fingerprint</span>
+                    <CopyButton text={createdAgent.credentials[0].fingerprint} label="Copy fingerprint" />
+                  </div>
+                  <div className="font-mono text-sm text-base-900 dark:text-base-100 break-all">{createdAgent.credentials[0].fingerprint}</div>
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center gap-3">
                 <Button onClick={() => navigate(`/agents/${createdAgent.id}`)}>

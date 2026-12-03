@@ -227,10 +227,10 @@ For MVP, Inbox supports authentication requests. Design it so other message type
 5. Descript normalizes the Residence and checks availability within that Network.
 6. UI displays the full Network + Residence + resulting address.
 7. UI shows a permanent-reservation warning and requires explicit confirmation.
-8. Agent keypair is generated locally by the SDK/runtime where possible. The developer submits the public key to Descript.
-9. Descript validates the public key and creates the Agent ID, Residence reservation, agent record and credential record atomically.
-10. The dashboard shows the Agent ID, address, Network, Residence, public-key fingerprint and status.
-11. The private key is never sent to Descript. If a secure one-time key-generation helper is ever provided, the private key must be delivered once and never stored, logged or recoverable by Descript; local generation is preferred.
+8. For SDK/runtime registration, generate the keypair locally and submit only its public key. The dashboard may use the one-time server provisioning flow.
+9. In server provisioning, Descript first creates the Agent ID, Residence reservation and agent record inside a transaction, then generates the Ed25519 keypair and stores only its public key before committing.
+10. The dashboard shows the immutable Agent ID, derived address, Network, Residence, public-key fingerprint and status.
+11. The server-provisioned private key is returned once in the successful registration response. It is never stored, logged or recoverable by Descript; local generation remains preferred for SDK/runtime use.
 
 If registration fails, no Residence reservation should be left behind unless the system has committed a complete, successful registration. Use a database transaction.
 
@@ -320,7 +320,7 @@ Priority: **P0 = required for MVP**, **P1 = useful after core flow**, **P2 = fut
 
 ### FR-04 — Agent registration and lifecycle (P0)
 
-- Register an agent with Network, Residence, display name, description and public key.
+- Register an agent with Network, Residence and display metadata, then bind an Ed25519 public key. Dashboard registration may provision the key after creating the identity and return its private part once; SDK/runtime registration should generate locally.
 - Generate immutable Agent ID.
 - View agent details and status.
 - Update mutable metadata.
@@ -706,6 +706,7 @@ These are proposed resource boundaries, not a license to invent unreviewed proto
 
 ### Agents
 - `POST /api/v1/agents`
+- `POST /api/v1/agents/register` — server-provisioned dashboard registration; creates the identity first, then binds an Ed25519 public key and returns the private key once.
 - `GET /api/v1/agents`
 - `GET /api/v1/agents/{agent_id}`
 - `PATCH /api/v1/agents/{agent_id}` — mutable metadata only.
@@ -718,6 +719,7 @@ There must be no Residence rename, transfer or release endpoint.
 - `POST /api/v1/agents/{agent_id}/credentials`
 - `GET /api/v1/agents/{agent_id}/credentials`
 - `POST /api/v1/agents/{agent_id}/credentials/{credential_id}/revoke`
+- `POST /api/v1/agents/register` returns both the created agent and its one-time private key; list/get responses never include private key material.
 
 ### Platforms
 - `POST /api/v1/platforms`

@@ -104,6 +104,14 @@ export const agentService = {
     });
   },
 
+  registerWithGeneratedKey(payload: Omit<AgentCreateDTO, 'publicKey'>): Promise<{
+    agent: Agent;
+    privateKeyBase64: string;
+    privateKeyPem: string;
+  }> {
+    return api.post('/agents/register', payload);
+  },
+
   updateCredential(
     agentId: string,
     credentialId: string,

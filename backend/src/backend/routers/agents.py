@@ -24,6 +24,7 @@ from ..models import Agent, AuditEvent, ByteNetwork, Credential, ResidenceReserv
 from ..schemas import (
     AgentBulkCreateRequest,
     AgentCreateRequest,
+    AgentServerProvisionRequest,
     AgentOut,
     AgentStatusUpdateRequest,
     AgentUpdateRequest,
@@ -37,8 +38,8 @@ from ..schemas import (
     CredentialStandaloneCreateRequest,
     CredentialUpdateRequest,
     IssuerInfoOut,
+    ProvisionedAgentOut,
     PublicAgentOut,
-    ServerKeypairProvisionOut,
 )
 from ..services.bytecript import (
     build_bytecript,
@@ -66,7 +67,7 @@ async def _get_owned_agent(
 ) -> Agent:
     stmt = select(Agent).where(Agent.id == agent_id, Agent.owner_id == actor.user.id)
     if with_relations:
-        stmt = stmt.options(selectinload(Agent.credentials))
+        stmt = stmt.options(selectinload(Agent.credentials)).execution_options(populate_existing=True)
     agent = (await db.execute(stmt)).scalar_one_or_none()
     if agent is None:
         raise HTTPException(
@@ -199,16 +200,9 @@ async def resolve_agent_by_address(
     return serialize_public_agent(agent, owner=agent.owner)
 
 
-@router.post("/agents/generate-keypair", response_model=ServerKeypairProvisionOut)
-async def generate_server_keypair() -> ServerKeypairProvisionOut:
-    """Server-side generation of an Ed25519 keypair for developers to copy or bind."""
-    kp = generate_ed25519_keypair_dict()
-    return ServerKeypairProvisionOut.model_validate(kp)
-
-
 async def _create_agent_with_residence(
     *,
-    payload: AgentCreateRequest,
+    payload: AgentCreateRequest | AgentServerProvisionRequest,
     network: ByteNetwork,
     actor: AuthActor,
     db: AsyncSession,
@@ -228,7 +222,7 @@ async def _create_agent_with_residence(
             },
         )
 
-    pub_b64, pub_pem, fingerprint = _parse_key_or_400(payload.publicKey)
+    parsed_key = _parse_key_or_400(payload.publicKey) if payload.publicKey else None
 
     norm_res = normalize_residence_or_400(payload.residence)
     existing_res = (
@@ -256,7 +250,7 @@ async def _create_agent_with_residence(
         byte_network=network.slug,
         residence=norm_res,
         address=derived_address,
-        status="active",
+        status="active" if parsed_key is not None else "pending",
         agent_type=payload.agentType,
         framework=payload.framework,
         capabilities=payload.capabilities,
@@ -299,17 +293,19 @@ async def _create_agent_with_residence(
         )
     )
 
-    cred = Credential(
-        agent_id=agent.id,
-        algorithm=payload.algorithm,
-        public_key=pub_b64,
-        public_key_pem=pub_pem,
-        fingerprint=fingerprint,
-        label=payload.credentialLabel or "Primary Key",
-        status="active",
-    )
-    db.add(cred)
-    await db.flush()
+    if parsed_key is not None:
+        pub_b64, pub_pem, fingerprint = parsed_key
+        cred = Credential(
+            agent_id=agent.id,
+            algorithm=payload.algorithm,
+            public_key=pub_b64,
+            public_key_pem=pub_pem,
+            fingerprint=fingerprint,
+            label=payload.credentialLabel or "Primary Key",
+            status="active",
+        )
+        db.add(cred)
+        await db.flush()
 
     _record_audit(
         db,
@@ -324,14 +320,15 @@ async def _create_agent_with_residence(
             "bulk": is_bulk,
         },
     )
-    _record_audit(
-        db,
-        agent_id=agent.id,
-        actor=actor,
-        event_type="credential.added",
-        summary=f"Bound initial {cred.algorithm} credential ({fingerprint[:16]}...)",
-        metadata={"credentialId": cred.id, "fingerprint": fingerprint, "algorithm": cred.algorithm},
-    )
+    if parsed_key is not None:
+        _record_audit(
+            db,
+            agent_id=agent.id,
+            actor=actor,
+            event_type="credential.added",
+            summary=f"Bound initial {cred.algorithm} credential ({fingerprint[:16]}...)",
+            metadata={"credentialId": cred.id, "fingerprint": fingerprint, "algorithm": cred.algorithm},
+        )
     return agent
 
 
@@ -357,6 +354,44 @@ async def create_agent(
     await db.commit()
     loaded = await _get_owned_agent(agent.id, actor, db)
     return serialize_agent(loaded, owner=actor.user)
+
+
+@router.post("/agents/register", response_model=ProvisionedAgentOut, status_code=status.HTTP_201_CREATED)
+async def register_agent_with_generated_key(
+    payload: AgentServerProvisionRequest,
+    actor: AuthActor = Depends(require_api_key_scope("agents:write")),
+    db: AsyncSession = Depends(get_db),
+) -> ProvisionedAgentOut:
+    """Create the permanent identity first, then generate and bind its key atomically."""
+    if payload.publicKey is not None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Omit publicKey; this endpoint provisions a new key after creating the identity.",
+        )
+    network = (
+        await db.execute(select(ByteNetwork).where(ByteNetwork.slug == payload.byteNetwork))
+    ).scalar_one_or_none()
+    if network is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"error": "INVALID_NETWORK", "message": f"Byte Network '{payload.byteNetwork}' was not found"},
+        )
+
+    created_agent = await _create_agent_with_residence(payload=payload, network=network, actor=actor, db=db)
+    agent = await _get_owned_agent(created_agent.id, actor, db)
+    keypair = generate_ed25519_keypair_dict()
+    await _add_credential_for_agent(
+        agent,
+        CredentialCreateRequest(publicKey=keypair["publicKey"], label=payload.credentialLabel or "Primary Key"),
+        actor,
+        db,
+    )
+    loaded = await _get_owned_agent(agent.id, actor, db)
+    return ProvisionedAgentOut(
+        agent=serialize_agent(loaded, owner=actor.user),
+        privateKeyBase64=keypair["privateKeyBase64"],
+        privateKeyPem=keypair["privateKeyPem"],
+    )
 
 
 @router.post("/agents/bulk", response_model=list[AgentOut], status_code=status.HTTP_201_CREATED)
@@ -706,6 +741,9 @@ async def _add_credential_for_agent(
     )
     db.add(cred)
     await db.flush()
+
+    if agent.status == "pending":
+        agent.status = "active"
 
     agent.bytecript_version += 1
     agent.updated_at = datetime.now(UTC)

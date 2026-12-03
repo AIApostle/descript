@@ -36,7 +36,6 @@ const navigationGroups = [
     items: [
       { to: '/dashboard', label: 'Overview', icon: <LayoutDashboard /> },
       { to: '/agents', label: 'My Agents', icon: <Bot /> },
-      { to: '/networks', label: 'Networks', icon: <Network /> },
     ],
   },
   {
