@@ -208,6 +208,23 @@ export interface Platform {
   credentials: PlatformCredential[];
 }
 
+export interface PlatformAuthenticationActivity {
+  challengeId: string;
+  requestId?: string | null;
+  agentId: string;
+  agentName: string;
+  address?: string | null;
+  byteNetwork: string;
+  residence: string;
+  agentStatus: AgentStatus;
+  audience?: string | null;
+  purpose?: string | null;
+  status: string;
+  createdAt: string;
+  expiresAt: string;
+  verifiedAt?: string | null;
+}
+
 export interface PlatformCreateDTO {
   name: string;
   slug: string;
@@ -236,6 +253,8 @@ export interface AgentInboxItem {
   createdAt: string;
   retrievedAt?: string | null;
   expiresAt?: string | null;
+  agentName?: string;
+  address?: string | null;
 }
 
 export interface HealthStatus {

@@ -7,11 +7,11 @@ from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..auth import api_key_header, bearer_scheme, verify_agent_inbox_access
+from ..auth import api_key_header, bearer_scheme, require_developer_session, verify_agent_inbox_access
 from ..database import get_db
 from ..models import Agent, InboxMessage
 from ..rate_limit import rate_limit
-from ..schemas import InboxItemOut
+from ..schemas import DashboardInboxItemOut, InboxItemOut
 
 router = APIRouter(tags=["Programmatic Agent Inbox"])
 
@@ -37,6 +37,49 @@ def _serialize_inbox_item(item: InboxMessage) -> InboxItemOut:
         retrievedAt=_as_utc(item.retrieved_at),
         expiresAt=_as_utc(item.expires_at) or item.expires_at,
     )
+
+
+@router.get(
+    "/dashboard/inbox",
+    response_model=list[DashboardInboxItemOut],
+    dependencies=[Depends(rate_limit("agent_inbox", max_requests=180, window_seconds=60))],
+)
+async def list_dashboard_inbox(
+    agent_id: str | None = Query(default=None, alias="agentId"),
+    status_filter: str = Query(default="all", alias="status"),
+    message_type: str | None = Query(default="auth_challenge", alias="messageType"),
+    actor=Depends(require_developer_session),
+    db: AsyncSession = Depends(get_db),
+) -> list[DashboardInboxItemOut]:
+    """Read the signed-in owner's aggregate Inbox without marking messages retrieved."""
+    now = datetime.now(UTC)
+    stmt = (
+        select(InboxMessage, Agent)
+        .join(Agent, Agent.id == InboxMessage.agent_id)
+        .where(Agent.owner_id == actor.user.id)
+        .order_by(InboxMessage.created_at.desc())
+        .limit(200)
+    )
+    if agent_id:
+        stmt = stmt.where(Agent.id == agent_id)
+    if status_filter == "pending":
+        stmt = stmt.where(InboxMessage.status == "pending", InboxMessage.expires_at > now)
+    elif status_filter == "expired":
+        stmt = stmt.where(InboxMessage.expires_at <= now)
+    elif status_filter not in {"all", ""}:
+        stmt = stmt.where(InboxMessage.status == status_filter)
+    if message_type:
+        stmt = stmt.where(InboxMessage.message_type == message_type)
+
+    rows = (await db.execute(stmt)).all()
+    return [
+        DashboardInboxItemOut(
+            **_serialize_inbox_item(item).model_dump(),
+            agentName=agent.name,
+            address=agent.address,
+        )
+        for item, agent in rows
+    ]
 
 
 async def _list_inbox_for_agent(

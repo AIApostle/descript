@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   AlertCircle,
+  ArrowRight,
   CheckCircle2,
   Globe,
   Plus,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useNotification } from '../../context/NotificationContext';
 import { platformService } from '../../services/agentService';
+import { Link } from 'react-router-dom';
 import { RENDER_ORIGIN } from '../../services/api';
 import type { Platform, PlatformCredential } from '../../types/agent';
 import { formatUtcDateTime } from '../../utils/formatting';
@@ -30,6 +32,7 @@ interface PlatformCredentialsSectionProps {
   registerOpen: boolean;
   onRegisterOpenChange: (open: boolean) => void;
   registerInHeader?: boolean;
+  directoryMode?: boolean;
 }
 
 export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProps> = ({
@@ -40,6 +43,7 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
   registerOpen,
   onRegisterOpenChange,
   registerInHeader = false,
+  directoryMode = false,
 }) => {
   const { showToast, showConfirm } = useNotification();
   const [rotatingPlatformId, setRotatingPlatformId] = useState<string | null>(null);
@@ -216,13 +220,13 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-base-200 bg-base-50/60 px-6 py-3 text-xs dark:border-base-800 dark:bg-base-950/40">
+      {!directoryMode && <div className="flex flex-wrap items-center justify-between gap-3 border-b border-base-200 bg-base-50/60 px-6 py-3 text-xs dark:border-base-800 dark:bg-base-950/40">
         <div className="min-w-0">
           <span className="font-medium text-base-700 dark:text-base-200">Descript API</span>
           <code className="ml-2 break-all text-base-500 dark:text-base-400">{RENDER_ORIGIN}/api/v1</code>
         </div>
         <CopyButton text={`${RENDER_ORIGIN}/api/v1`} label="Copy API URL" />
-      </div>
+      </div>}
 
       <div className="p-6 space-y-4">
         {oneTimeSecret && (
@@ -298,6 +302,32 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
                 Register App
               </Button>
             )}
+          </div>
+        ) : directoryMode ? (
+          <div className="divide-y divide-base-200 dark:divide-base-800">
+            {platforms.map((platform) => (
+              <Link
+                key={platform.id}
+                to={`/apps/${platform.id}`}
+                className="group flex min-w-0 flex-wrap items-center justify-between gap-4 rounded-lg px-4 py-4 transition-colors hover:bg-base-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-descript-500 dark:hover:bg-base-800/60"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-base-100 text-base-600 dark:bg-base-800 dark:text-base-200"><Globe className="h-4 w-4" /></span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="truncate text-sm font-semibold text-base-950 dark:text-white">{platform.name}</span>
+                      <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium capitalize ${platform.status === 'active' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-base-100 text-base-600 dark:bg-base-800 dark:text-base-300'}`}>{platform.status}</span>
+                    </div>
+                    <div className="mt-1 flex min-w-0 flex-wrap gap-x-2 text-xs text-base-500 dark:text-base-400">
+                      <span>{platform.domain || platform.slug}</span>
+                      <span>{platform.credentials.filter((credential) => credential.status === 'active').length} active keys</span>
+                      <span>{platform.callbackUrl ? 'Webhook configured' : 'No webhook'}</span>
+                    </div>
+                  </div>
+                </div>
+                <span className="inline-flex items-center gap-2 text-xs font-semibold text-descript-600 group-hover:text-descript-700 dark:text-descript-300">Manage App <ArrowRight className="h-3.5 w-3.5" /></span>
+              </Link>
+            ))}
           </div>
         ) : (
           <div className="space-y-4">

@@ -326,14 +326,14 @@ function DocsContent() {
           <CodeBlock code={platformSnippet} copyKey="platforms" />
           <div className="docs-api-list">
             <div><code>client.platforms.create(...)</code><span>Register a platform with a signed-in developer session token.</span></div>
-            <div><code>client.platforms.list() / get(platform_id)</code><span>List or retrieve platforms owned by the developer.</span></div>
+            <div><code>client.platforms.list() / get(platform_id)</code><span>List or retrieve Apps owned by the developer.</span></div>
             <div><code>client.platforms.rotate_secret(platform_id)</code><span>Rotate a platform secret. Store the returned secret immediately.</span></div>
             <div><code>client.platforms.revoke_credential(platform_id, credential_id)</code><span>Revoke one platform credential.</span></div>
-            <div><code>client.platforms.revoke(platform_id)</code><span>Disable a platform and its ability to authenticate requests.</span></div>
+            <div><code>client.platforms.revoke(platform_id)</code><span>Disable an App and its ability to authenticate requests.</span></div>
           </div>
           <div className="docs-callout docs-callout-info"><Braces /><p><strong>App callbacks.</strong> Configure an HTTPS callback URL to receive <code>auth.request.created</code> and <code>auth.verification.completed</code>. Descript signs <code>timestamp + "." + raw request body</code> with its Ed25519 issuer key. Verify the signature using <code>GET /issuer</code>, enforce timestamp freshness, and deduplicate <code>X-Descript-Webhook-Id</code>.</p></div>
           <div className="docs-api-list">
-            <div><code>POST /platforms/{'{platform_id}'}/webhooks/test</code><span>Send a signed <code>webhook.test</code> event to the configured callback. This action is available to the App owner in Credentials.</span></div>
+            <div><code>POST /platforms/{'{platform_id}'}/webhooks/test</code><span>Send a signed <code>webhook.test</code> event to the configured callback. The App owner can run this from App settings.</span></div>
           </div>
           <div className="docs-callout docs-callout-warning"><LockKeyhole /><p><strong>Keep App secrets server-side.</strong> Descript returns a client secret only when it is created or rotated. Store it in a secret manager, restrict its scopes and allowed audiences, and never expose it to browser clients.</p></div>
         </section>

@@ -36,8 +36,8 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
-                <Link to="/dashboard/credentials" className="hover:text-base-900 dark:hover:text-white transition-colors">
-                  Developer
+                <Link to="/apps" className="hover:text-base-900 dark:hover:text-white transition-colors">
+                  Apps
                 </Link>
               </li>
             </ul>

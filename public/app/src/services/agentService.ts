@@ -16,6 +16,7 @@ import type {
   HealthStatus,
   IssuerInfo,
   Platform,
+  PlatformAuthenticationActivity,
   PlatformCreateDTO,
   PlatformCreateResponse,
   PlatformCredential,
@@ -208,6 +209,14 @@ export const apiKeyService = {
 export const platformService = {
   list(): Promise<Platform[]> {
     return api.get<Platform[]>('/platforms');
+  },
+
+  get(platformId: string): Promise<Platform> {
+    return api.get<Platform>(`/platforms/${encodeURIComponent(platformId)}`);
+  },
+
+  getAuthenticationActivity(platformId: string): Promise<PlatformAuthenticationActivity[]> {
+    return api.get<PlatformAuthenticationActivity[]>(`/platforms/${encodeURIComponent(platformId)}/authentication-activity`);
   },
 
   create(payload: PlatformCreateDTO): Promise<PlatformCreateResponse> {

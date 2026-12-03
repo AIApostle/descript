@@ -120,7 +120,7 @@ export default function WorkflowSection() {
                 <p>{current.copy}</p>
               </div>
             </div>
-            <div className="workflow-boundary"><LockKeyhole /> Platforms keep authorization and application sessions. Challenge-to-inbox delivery is not implemented yet.</div>
+            <div className="workflow-boundary"><LockKeyhole /> Apps keep their authorization and sessions. Challenges are delivered to the agent Inbox; the agent signs locally with its private key.</div>
           </div>
         </div>
       </div>

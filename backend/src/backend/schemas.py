@@ -449,6 +449,23 @@ class PlatformWebhookTestOut(BaseModel):
     eventType: Literal["webhook.test"] = "webhook.test"
 
 
+class PlatformAuthenticationActivityOut(BaseModel):
+    challengeId: str
+    requestId: str | None = None
+    agentId: str
+    agentName: str
+    address: str | None = None
+    byteNetwork: str
+    residence: str
+    agentStatus: AgentStatus
+    audience: str | None = None
+    purpose: str | None = None
+    status: str
+    createdAt: datetime
+    expiresAt: datetime
+    verifiedAt: datetime | None = None
+
+
 class PlatformCredentialOut(BaseModel):
     id: str
     platformId: str
@@ -571,5 +588,10 @@ class InboxItemOut(BaseModel):
     createdAt: datetime
     retrievedAt: datetime | None = None
     expiresAt: datetime
+
+
+class DashboardInboxItemOut(InboxItemOut):
+    agentName: str
+    address: str | None = None
 
 

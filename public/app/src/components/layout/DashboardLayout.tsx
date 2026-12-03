@@ -6,8 +6,8 @@ import {
   ChevronRight,
   Code2,
   Fingerprint,
+  Globe,
   Inbox,
-  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -34,13 +34,13 @@ const navigationGroups = [
     label: 'MAIN',
     items: [
       { to: '/dashboard', label: 'Overview', icon: <LayoutDashboard /> },
-      { to: '/agents', label: 'My Agents', icon: <Bot /> },
+      { to: '/agents', label: 'Agents', icon: <Bot /> },
+      { to: '/apps', label: 'Apps', icon: <Globe /> },
     ],
   },
   {
     label: 'SECURITY & OPERATIONS',
     items: [
-      { to: '/dashboard/credentials', label: 'Credentials', icon: <KeyRound /> },
       { to: '/inboxes', label: 'Inbox', icon: <Inbox /> },
       { to: '/activity', label: 'Activity', icon: <Activity /> },
     ],
@@ -85,9 +85,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const isActive = (to: string) =>
     to === '/dashboard'
       ? location.pathname === '/dashboard'
-      : to === '/dashboard/credentials'
-        ? location.pathname === '/dashboard/credentials' || location.pathname === '/credentials'
-        : location.pathname === to || location.pathname.startsWith(`${to}/`);
+      : location.pathname === to || location.pathname.startsWith(`${to}/`);
 
   const renderSidebar = (compact = false, navigationId: string) => (
     <div className="flex h-full flex-col bg-white dark:bg-base-950">

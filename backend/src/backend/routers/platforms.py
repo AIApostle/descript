@@ -14,11 +14,12 @@ from sqlalchemy.orm import selectinload
 from ..auth import AuthActor, require_developer_session
 from ..crypto import hash_api_key
 from ..database import get_db
-from ..models import AuditEvent, Platform, PlatformCredential
+from ..models import Agent, AuditEvent, AuthChallenge, Platform, PlatformCredential
 from ..rate_limit import rate_limit
 from ..schemas import (
     AuditEventOut,
     CredentialRevokeRequest,
+    PlatformAuthenticationActivityOut,
     PlatformCreateRequest,
     PlatformCreateResponse,
     PlatformCredentialOut,
@@ -257,6 +258,55 @@ async def test_platform_webhook(
         {"platformId": platform.id, "platformName": platform.name, "test": True},
     )
     return PlatformWebhookTestOut(status="delivered" if delivered else "failed")
+
+
+@router.get(
+    "/{platform_id}/authentication-activity",
+    response_model=list[PlatformAuthenticationActivityOut],
+)
+async def get_platform_authentication_activity(
+    platform_id: str,
+    actor: AuthActor = Depends(require_developer_session),
+    db: AsyncSession = Depends(get_db),
+) -> list[PlatformAuthenticationActivityOut]:
+    """Show an App owner the public agent identities and outcomes for its own challenges."""
+    platform = await _get_owned_platform(platform_id, actor, db)
+    rows = (
+        await db.execute(
+            select(AuthChallenge, Agent)
+            .join(Agent, Agent.id == AuthChallenge.agent_id)
+            .where(AuthChallenge.platform_id == platform.id)
+            .order_by(AuthChallenge.created_at.desc())
+            .limit(100)
+        )
+    ).all()
+    return [
+        PlatformAuthenticationActivityOut(
+            challengeId=challenge.id,
+            requestId=challenge.request_id,
+            agentId=agent.id,
+            agentName=agent.name,
+            address=agent.address,
+            byteNetwork=agent.byte_network,
+            residence=agent.residence,
+            agentStatus=agent.status,  # type: ignore[arg-type]
+            audience=challenge.audience,
+            purpose=challenge.purpose,
+            status=challenge.status,
+            createdAt=challenge.created_at.replace(tzinfo=UTC)
+            if challenge.created_at.tzinfo is None
+            else challenge.created_at,
+            expiresAt=challenge.expires_at.replace(tzinfo=UTC)
+            if challenge.expires_at.tzinfo is None
+            else challenge.expires_at,
+            verifiedAt=(
+                challenge.used_at.replace(tzinfo=UTC)
+                if challenge.used_at is not None and challenge.used_at.tzinfo is None
+                else challenge.used_at
+            ),
+        )
+        for challenge, agent in rows
+    ]
 
 
 @router.get("/{platform_id}/credentials", response_model=list[PlatformCredentialOut])

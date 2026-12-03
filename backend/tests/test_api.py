@@ -84,6 +84,73 @@ async def test_platform_webhook_test_is_owner_scoped_and_uses_configured_callbac
     assert denied.status_code == 404
 
 
+async def test_platform_authentication_activity_is_owner_scoped_and_minimal(client: AsyncClient) -> None:
+    owner = await client.post(
+        "/api/v1/auth/signup",
+        json={"email": "activity-owner@example.test", "password": "StrongPassword123!", "name": "Owner"},
+    )
+    other = await client.post(
+        "/api/v1/auth/signup",
+        json={"email": "activity-other@example.test", "password": "StrongPassword123!", "name": "Other"},
+    )
+    owner_headers = {"Authorization": f"Bearer {owner.json()['token']}"}
+    other_headers = {"Authorization": f"Bearer {other.json()['token']}"}
+    _, public_key, _, _ = _make_ed25519_pair()
+    agent = await client.post(
+        "/api/v1/agents",
+        headers=owner_headers,
+        json={"name": "Ledger Agent", "byteNetwork": "atlas", "residence": "ledger-agent", "publicKey": public_key},
+    )
+    assert agent.status_code == 201, agent.text
+    app = await client.post(
+        "/api/v1/platforms",
+        headers=owner_headers,
+        json={"name": "Ledger App", "slug": "ledger-app", "allowedAudiences": ["ledger.example"]},
+    )
+    assert app.status_code == 201, app.text
+    credentials = app.json()["credential"]
+    app_headers = {
+        "X-Descript-Platform-Client-Id": credentials["clientId"],
+        "X-Descript-Platform-Secret": credentials["clientSecret"],
+    }
+    challenge = await client.post(
+        "/api/v1/authentication/requests",
+        headers=app_headers,
+        json={"agentId": agent.json()["id"], "audience": "ledger.example", "purpose": "account_access"},
+    )
+    assert challenge.status_code == 201, challenge.text
+
+    inbox_response = await client.get(
+        "/api/v1/dashboard/inbox?status=all&messageType=auth_challenge", headers=owner_headers
+    )
+    assert inbox_response.status_code == 200, inbox_response.text
+    inbox_items = inbox_response.json()
+    assert len(inbox_items) == 1
+    assert inbox_items[0]["agentId"] == agent.json()["id"]
+    assert inbox_items[0]["agentName"] == "Ledger Agent"
+    assert inbox_items[0]["retrievedAt"] is None
+    other_inbox = await client.get("/api/v1/dashboard/inbox", headers=other_headers)
+    assert other_inbox.status_code == 200
+    assert other_inbox.json() == []
+
+    platform_id = app.json()["platform"]["id"]
+    response = await client.get(
+        f"/api/v1/platforms/{platform_id}/authentication-activity", headers=owner_headers
+    )
+    assert response.status_code == 200, response.text
+    activity = response.json()
+    assert len(activity) == 1
+    assert activity[0]["agentId"] == agent.json()["id"]
+    assert activity[0]["agentName"] == "Ledger Agent"
+    assert activity[0]["status"] in {"created", "delivered"}
+    assert "nonce" not in activity[0]
+    assert "contextHash" not in activity[0]
+    denied = await client.get(
+        f"/api/v1/platforms/{platform_id}/authentication-activity", headers=other_headers
+    )
+    assert denied.status_code == 404
+
+
 def _make_ed25519_pair() -> tuple[Ed25519PrivateKey, str, str, str]:
     priv = Ed25519PrivateKey.generate()
     raw_pub = priv.public_key().public_bytes(
