@@ -3,6 +3,14 @@ import { Check, Copy, Eye, EyeOff } from 'lucide-react';
 import { useNotification } from '../../context/NotificationContext';
 import { CopyButton } from './CopyButton';
 
+export function stripPemBoundaries(value: string): string {
+  return value
+    .split(/\r?\n/)
+    .filter((line) => !line.startsWith('-----BEGIN ') && !line.startsWith('-----END '))
+    .join('\n')
+    .trim();
+}
+
 export function maskSecretValue(value: string, keepHead = 9, keepTail = 4): string {
   const cleaned = value.trim();
   if (!cleaned) return '';

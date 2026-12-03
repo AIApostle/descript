@@ -6,14 +6,12 @@ import {
   CheckCircle2,
   Download,
   Info,
-  KeyRound,
   RefreshCw,
   ShieldCheck,
-  Upload,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CopyButton } from '../components/common/CopyButton';
-import { SecretRevealRow } from '../components/common/SecretControls';
+import { SecretRevealRow, stripPemBoundaries } from '../components/common/SecretControls';
 import { DashboardLayout } from '../components/layout/DashboardLayout';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -26,7 +24,7 @@ import type { Agent, ResidenceAvailability } from '../types/agent';
 import { downloadTextFile } from '../utils/download';
 import { validateAgentName, validateDescription } from '../utils/validators';
 
-type WizardStep = 'details' | 'choice' | 'generate' | 'import' | 'confirmed';
+type WizardStep = 'details' | 'generate' | 'confirmed';
 
 export default function RegisterAgentPage() {
   const {
@@ -40,7 +38,7 @@ export default function RegisterAgentPage() {
     resetRegistration,
   } = useAgents();
   const { showToast } = useNotification();
-  const { keypair, isGenerating, generate, validateImport, clear } = useKeyGeneration();
+  const { keypair, isGenerating, generate, clear } = useKeyGeneration();
   const navigate = useNavigate();
 
   const [step, setStep] = useState<WizardStep>('details');
@@ -52,14 +50,6 @@ export default function RegisterAgentPage() {
 
   // Step 3a (Generate)
   const [savedConfirmed, setSavedConfirmed] = useState(false);
-
-  // Step 3b (Import)
-  const [importText, setImportText] = useState('');
-  const [importError, setImportError] = useState<string | null>(null);
-  const [validatedImport, setValidatedImport] = useState<{
-    publicKey: string;
-    fingerprint: string;
-  } | null>(null);
 
   // Step 4 (Confirmed)
   const [submitting, setSubmitting] = useState(false);
@@ -117,7 +107,7 @@ export default function RegisterAgentPage() {
     registrationData.residence,
   ]);
 
-  const handleDetailsNext = (e: React.FormEvent) => {
+  const handleDetailsNext = async (e: React.FormEvent) => {
     e.preventDefault();
     const nErr = validateAgentName(registrationData.agentName);
     const dErr = validateDescription(registrationData.description || '');
@@ -138,7 +128,7 @@ export default function RegisterAgentPage() {
       .map((s) => s.trim())
       .filter(Boolean);
     setRegistrationData({ capabilities });
-    setStep('choice');
+    await handleChooseGenerate();
   };
 
   const handleChooseGenerate = async () => {
@@ -147,22 +137,6 @@ export default function RegisterAgentPage() {
     setStep('generate');
     if (!keypair) {
       await generate();
-    }
-  };
-
-  const handleChooseImport = () => {
-    setRegistrationData({ keypairSource: 'import' });
-    setStep('import');
-  };
-
-  const handleValidateImport = async () => {
-    setImportError(null);
-    try {
-      const result = await validateImport(importText);
-      setValidatedImport({ publicKey: result.publicKey, fingerprint: result.fingerprint });
-    } catch (err) {
-      setValidatedImport(null);
-      setImportError(err instanceof Error ? err.message : 'Invalid public key');
     }
   };
 
@@ -192,8 +166,7 @@ export default function RegisterAgentPage() {
     }
   };
 
-  const stepIndex =
-    step === 'details' ? 1 : step === 'choice' ? 2 : step === 'generate' || step === 'import' ? 3 : 4;
+  const stepIndex = step === 'details' ? 1 : step === 'generate' ? 2 : 3;
 
   return (
     <DashboardLayout
@@ -202,12 +175,11 @@ export default function RegisterAgentPage() {
     >
       {/* Progress indicator */}
       <div className="max-w-3xl mx-auto mb-8">
-        <div className="grid grid-cols-4 gap-2 text-xs font-medium">
+        <div className="grid grid-cols-3 gap-2 text-xs font-medium">
           {[
             { num: 1, label: 'Agent Details' },
             { num: 2, label: 'Key Setup' },
-            { num: 3, label: 'Register Key' },
-            { num: 4, label: 'Confirmation' },
+            { num: 3, label: 'Confirmation' },
           ].map((item) => (
             <div key={item.num} className="space-y-1.5">
               <div
@@ -436,62 +408,6 @@ export default function RegisterAgentPage() {
           </Card>
         )}
 
-        {step === 'choice' && (
-          <Card
-            title="Set up an agent key"
-            subtitle="Create a new key, or use one already installed in your agent runtime."
-          >
-            <div className="grid sm:grid-cols-2 gap-4 mb-6">
-              <button
-                type="button"
-                onClick={handleChooseGenerate}
-                className="p-6 rounded-2xl border-2 border-descript-200 dark:border-descript-800 hover:border-descript-600 dark:hover:border-descript-500 bg-descript-50/40 dark:bg-descript-950/30 text-left transition-all"
-              >
-                <div className="flex items-center justify-between mb-3">
-                  <div className="h-10 w-10 rounded-xl bg-descript-600 text-white flex items-center justify-center">
-                    <KeyRound className="h-5 w-5" />
-                  </div>
-                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-identity-100 text-identity-800 dark:bg-identity-950 dark:text-identity-300">
-                    Recommended
-                  </span>
-                </div>
-                <h3 className="text-base font-semibold text-base-900 dark:text-white mb-2">
-                  Generate New Key
-                </h3>
-                <ul className="text-xs text-base-600 dark:text-base-300 space-y-1.5">
-                  <li>Private key is created in your browser</li>
-                  <li>Save the private key before continuing</li>
-                  <li>Only the public key is sent to Descript</li>
-                </ul>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleChooseImport}
-                className="p-6 rounded-2xl border-2 border-base-200 dark:border-base-800 hover:border-descript-500 bg-white dark:bg-base-900 text-left transition-all"
-              >
-                <div className="h-10 w-10 rounded-xl bg-base-100 dark:bg-base-800 text-base-700 dark:text-base-200 flex items-center justify-center mb-3">
-                  <Upload className="h-5 w-5" />
-                </div>
-                <h3 className="text-base font-semibold text-base-900 dark:text-white mb-2">
-                  Use Existing Key
-                </h3>
-                <p className="text-xs text-base-600 dark:text-base-300">
-                  Choose this only if the matching private key is already installed in your agent runtime.
-                </p>
-              </button>
-            </div>
-
-            <Button
-              variant="outline"
-              icon={<ArrowLeft className="h-4 w-4" />}
-              onClick={() => setStep('details')}
-            >
-              Back
-            </Button>
-          </Card>
-        )}
-
         {step === 'generate' && (
           <Card
             title="Your private key"
@@ -546,8 +462,8 @@ export default function RegisterAgentPage() {
                     </div>
                     <div className="p-4 rounded-xl bg-base-950 text-base-100">
                       <SecretRevealRow
-                        value={keypair.privateKeyPem}
-                        maskedValue={'-----BEGIN PRIVATE KEY-----\n••••••••••••••••••••••••••••••••••••••••••••••••\n-----END PRIVATE KEY-----'}
+                        value={stripPemBoundaries(keypair.privateKeyPem)}
+                        maskedValue="••••••••••••••••••••••••••••••••"
                         copyLabel="Copy Private Key"
                         copiedMessage="Private key copied"
                         multiline
@@ -585,7 +501,7 @@ export default function RegisterAgentPage() {
                     <Button
                       variant="outline"
                       icon={<ArrowLeft className="h-4 w-4" />}
-                      onClick={() => setStep('choice')}
+                      onClick={() => setStep('details')}
                     >
                       Back
                     </Button>
@@ -601,69 +517,6 @@ export default function RegisterAgentPage() {
                   </div>
                 </>
               )}
-            </div>
-          </Card>
-        )}
-
-        {step === 'import' && (
-          <Card
-            title="Use an existing key"
-            subtitle="Add the public key that matches the private key already installed in your agent runtime."
-          >
-            <div className="space-y-4">
-              <div>
-                <label
-                  htmlFor="import-public-key"
-                  className="block text-sm font-medium text-base-700 dark:text-base-200 mb-1.5"
-                >
-                  Public Key
-                </label>
-                <textarea
-                  id="import-public-key"
-                  rows={5}
-                  value={importText}
-                  onChange={(e) => {
-                    setImportText(e.target.value);
-                    setValidatedImport(null);
-                    setImportError(null);
-                  }}
-                  placeholder="Paste your public key here"
-                  className="w-full p-3.5 rounded-lg border border-base-300 dark:border-base-700 bg-white dark:bg-base-950 font-mono text-xs text-base-900 dark:text-base-100 outline-none focus:border-descript-500"
-                />
-              </div>
-
-              <div className="flex items-center gap-3">
-                <Button variant="outline" onClick={handleValidateImport} disabled={!importText.trim()}>
-                  Validate Key
-                </Button>
-                {validatedImport && (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-identity-700 dark:text-identity-400">
-                    <CheckCircle2 className="h-4 w-4" />
-                    Public key is valid
-                  </span>
-                )}
-              </div>
-
-              {importError && <p className="text-xs font-medium text-red-600 dark:text-red-400">{importError}</p>}
-
-              <div className="flex items-center justify-between pt-3">
-                <Button
-                  variant="outline"
-                  icon={<ArrowLeft className="h-4 w-4" />}
-                  onClick={() => setStep('choice')}
-                >
-                  Back
-                </Button>
-                <Button
-                  variant="primary"
-                  loading={submitting}
-                  disabled={!validatedImport}
-                  icon={<ShieldCheck className="h-4 w-4" />}
-                  onClick={() => validatedImport && handleSubmitRegistration(validatedImport.publicKey)}
-                >
-                  Register Agent
-                </Button>
-              </div>
             </div>
           </Card>
         )}

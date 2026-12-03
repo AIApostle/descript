@@ -13,10 +13,10 @@ import { useNotification } from '../../context/NotificationContext';
 import { agentService } from '../../services/agentService';
 import type { Agent, Credential } from '../../types/agent';
 import type { Keypair } from '../../types/registration';
-import { generateEd25519Keypair, inspectPublicKey } from '../../utils/crypto';
+import { generateEd25519Keypair } from '../../utils/crypto';
 import { downloadTextFile } from '../../utils/download';
 import { formatUtcDateTime } from '../../utils/formatting';
-import { SecretRevealRow } from '../common/SecretControls';
+import { SecretRevealRow, stripPemBoundaries } from '../common/SecretControls';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 import { TextField } from '../ui/TextField';
@@ -46,14 +46,11 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
 
   const [addOpen, setAddOpen] = useState(false);
   const [selectedAgentId, setSelectedAgentId] = useState('');
-  const [mode, setMode] = useState<'generate' | 'import'>('generate');
   const [label, setLabel] = useState('');
   const [deactivateExisting, setDeactivateExisting] = useState(false);
   const [keypair, setKeypair] = useState<Keypair | null>(null);
+  const [isGeneratingKey, setIsGeneratingKey] = useState(false);
   const [savedPrivateConfirmed, setSavedPrivateConfirmed] = useState(false);
-  const [pastedKey, setPastedKey] = useState('');
-  const [importedInfo, setImportedInfo] = useState<{ publicKey: string; fingerprint: string } | null>(null);
-  const [importError, setImportError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const [viewKeyTarget, setViewKeyTarget] = useState<{ agent: Agent; cred: Credential } | null>(null);
@@ -83,33 +80,24 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
 
   const openAddModal = async () => {
     setSelectedAgentId(agents[0]?.id || '');
-    setMode('generate');
     setLabel('');
     setDeactivateExisting(false);
-    setPastedKey('');
-    setImportedInfo(null);
-    setImportError('');
+    setKeypair(null);
     setSavedPrivateConfirmed(false);
     setAddOpen(true);
-    const kp = await generateEd25519Keypair();
-    setKeypair(kp);
-  };
-
-  const handleInspectPasted = async (value: string) => {
-    setPastedKey(value);
-    setImportError('');
-    setImportedInfo(null);
-    if (!value.trim()) return;
+    setIsGeneratingKey(true);
     try {
-      const info = await inspectPublicKey(value);
-      setImportedInfo({ publicKey: info.publicKey, fingerprint: info.fingerprint });
+      setKeypair(await generateEd25519Keypair());
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : 'Unrecognized public key');
+      setAddOpen(false);
+      showToast(err instanceof Error ? err.message : 'Unable to create an agent key.', 'error');
+    } finally {
+      setIsGeneratingKey(false);
     }
   };
 
   const handleAddCredential = async () => {
-    const publicKey = mode === 'generate' ? keypair?.publicKey : importedInfo?.publicKey;
+    const publicKey = keypair?.publicKey;
     if (!publicKey || !activeTargetAgentId) return;
     setSubmitting(true);
     try {
@@ -365,10 +353,7 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
             </Button>
             <Button
               loading={submitting}
-              disabled={
-                !activeTargetAgentId ||
-                (mode === 'generate' ? !keypair || !savedPrivateConfirmed : !importedInfo)
-              }
+              disabled={!activeTargetAgentId || !keypair || !savedPrivateConfirmed}
               onClick={() => void handleAddCredential()}
             >
               Register key
@@ -395,31 +380,6 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
             </select>
           </div>
 
-          <div className="flex gap-2 p-1 rounded-xl bg-base-100 dark:bg-base-800 w-fit">
-            <button
-              type="button"
-              onClick={() => setMode('generate')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                mode === 'generate'
-                  ? 'bg-white dark:bg-base-900 text-base-900 dark:text-white shadow-xs'
-                  : 'text-base-500'
-              }`}
-            >
-              Generate New Key
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('import')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                mode === 'import'
-                  ? 'bg-white dark:bg-base-900 text-base-900 dark:text-white shadow-xs'
-                  : 'text-base-500'
-              }`}
-            >
-              Use Existing Key
-            </button>
-          </div>
-
           <TextField
             label="Key name"
             placeholder="e.g. Production Runtime Key"
@@ -427,7 +387,7 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
             onChange={(e) => setLabel(e.target.value)}
           />
 
-          {mode === 'generate' && keypair ? (
+          {keypair ? (
             <div className="space-y-3">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <span className="text-xs font-semibold text-amber-700 dark:text-amber-300">
@@ -444,8 +404,8 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
               </div>
               <div className="rounded-lg bg-base-950 p-3 text-base-100">
                 <SecretRevealRow
-                  value={keypair.privateKeyPem}
-                  maskedValue={'-----BEGIN PRIVATE KEY-----\n••••••••••••••••••••••••••••••••••••••••••••••••\n-----END PRIVATE KEY-----'}
+                  value={stripPemBoundaries(keypair.privateKeyPem)}
+                  maskedValue="••••••••••••••••••••••••••••••••"
                   copyLabel="Copy private key"
                   copiedMessage="Private key copied"
                   multiline
@@ -462,27 +422,9 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
               </label>
             </div>
           ) : (
-            <div className="space-y-2">
-              <label className="block text-sm font-medium text-base-700 dark:text-base-200">
-                Existing public key
-              </label>
-              <p className="text-xs text-base-500 dark:text-base-400">
-                Use this only when the matching private key is already installed in your agent runtime. Otherwise, generate a new key.
-              </p>
-              <textarea
-                rows={4}
-                value={pastedKey}
-                onChange={(e) => void handleInspectPasted(e.target.value)}
-                placeholder="Paste the existing public key"
-                className="w-full p-3 rounded-lg border border-base-300 dark:border-base-700 bg-white dark:bg-base-950 font-mono text-xs text-base-900 dark:text-base-100"
-              />
-              {importError && <p className="text-xs text-red-600">{importError}</p>}
-              {importedInfo && (
-                <p className="text-xs text-emerald-700 dark:text-emerald-300">
-                  Public key is valid
-                </p>
-              )}
-            </div>
+            <p className="text-sm text-base-500 dark:text-base-400">
+              {isGeneratingKey ? 'Creating your key...' : 'Key generation is not available.'}
+            </p>
           )}
 
           <label className="flex items-center gap-2 text-xs text-base-600 dark:text-base-300 cursor-pointer pt-1">

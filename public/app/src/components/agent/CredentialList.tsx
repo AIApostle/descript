@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
-  CheckCircle2,
   Download,
   KeyRound,
   Plus,
@@ -14,7 +13,7 @@ import { agentService } from '../../services/agentService';
 import type { Credential } from '../../types/agent';
 import { formatUtcDateTime } from '../../utils/formatting';
 import { downloadTextFile } from '../../utils/download';
-import { SecretRevealRow } from '../common/SecretControls';
+import { SecretRevealRow, stripPemBoundaries } from '../common/SecretControls';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Modal } from '../ui/Modal';
@@ -33,19 +32,12 @@ export const CredentialList: React.FC<CredentialListProps> = ({
   onRefresh,
 }) => {
   const { showToast, showConfirm } = useNotification();
-  const { keypair, isGenerating, generate, validateImport, clear } = useKeyGeneration();
+  const { keypair, isGenerating, generate, clear } = useKeyGeneration();
 
   const [addOpen, setAddOpen] = useState(false);
-  const [mode, setMode] = useState<'generate' | 'import'>('generate');
   const [deactivateExisting, setDeactivateExisting] = useState(true);
   const [label, setLabel] = useState('Rotated Key');
   const [savedConfirmed, setSavedConfirmed] = useState(false);
-  const [importInput, setImportInput] = useState('');
-  const [importedInfo, setImportedInfo] = useState<{
-    publicKey: string;
-    fingerprint: string;
-  } | null>(null);
-  const [importError, setImportError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const [revokeTarget, setRevokeTarget] = useState<Credential | null>(null);
@@ -54,13 +46,9 @@ export const CredentialList: React.FC<CredentialListProps> = ({
 
   const openAddModal = () => {
     clear();
-    setMode('generate');
     setDeactivateExisting(true);
     setLabel('Rotated Key');
     setSavedConfirmed(false);
-    setImportInput('');
-    setImportedInfo(null);
-    setImportError(null);
     setAddOpen(true);
   };
 
@@ -69,19 +57,8 @@ export const CredentialList: React.FC<CredentialListProps> = ({
     await generate();
   };
 
-  const handleValidateImport = async () => {
-    setImportError(null);
-    try {
-      const info = await validateImport(importInput);
-      setImportedInfo({ publicKey: info.publicKey, fingerprint: info.fingerprint });
-    } catch (err) {
-      setImportedInfo(null);
-      setImportError(err instanceof Error ? err.message : 'Invalid public key');
-    }
-  };
-
   const handleSubmitCredential = async () => {
-    const publicKey = mode === 'generate' ? keypair?.publicKey : importedInfo?.publicKey;
+    const publicKey = keypair?.publicKey;
     if (!publicKey) return;
 
     setSubmitting(true);
@@ -252,9 +229,7 @@ export const CredentialList: React.FC<CredentialListProps> = ({
             <Button
               variant="primary"
               loading={submitting}
-              disabled={
-                mode === 'generate' ? !keypair || !savedConfirmed : !importedInfo
-              }
+              disabled={!keypair || !savedConfirmed}
               onClick={handleSubmitCredential}
             >
               {deactivateExisting ? 'Rotate key' : 'Add key'}
@@ -263,42 +238,6 @@ export const CredentialList: React.FC<CredentialListProps> = ({
         }
       >
         <div className="space-y-5">
-          <div className="grid grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={() => setMode('generate')}
-              className={`p-3.5 rounded-xl border text-left transition-colors ${
-                mode === 'generate'
-                  ? 'border-descript-600 bg-descript-50 dark:bg-descript-950/40'
-                  : 'border-base-200 dark:border-base-800 hover:bg-base-50 dark:hover:bg-base-800'
-              }`}
-            >
-              <div className="text-sm font-semibold text-base-900 dark:text-base-100">
-                Generate New Key
-              </div>
-              <div className="text-xs text-base-500 dark:text-base-400 mt-0.5">
-                Recommended for a new agent setup
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setMode('import')}
-              className={`p-3.5 rounded-xl border text-left transition-colors ${
-                mode === 'import'
-                  ? 'border-descript-600 bg-descript-50 dark:bg-descript-950/40'
-                  : 'border-base-200 dark:border-base-800 hover:bg-base-50 dark:hover:bg-base-800'
-              }`}
-            >
-              <div className="text-sm font-semibold text-base-900 dark:text-base-100">
-                Use Existing Key
-              </div>
-              <div className="text-xs text-base-500 dark:text-base-400 mt-0.5">
-                For a key already installed in your runtime
-              </div>
-            </button>
-          </div>
-
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-base-700 dark:text-base-300 mb-1.5">
@@ -331,8 +270,7 @@ export const CredentialList: React.FC<CredentialListProps> = ({
             </label>
           </div>
 
-          {mode === 'generate' ? (
-            <div className="space-y-4">
+          <div className="space-y-4">
               {!keypair ? (
                 <div className="p-6 rounded-xl border border-dashed border-base-300 dark:border-base-700 text-center">
                   <KeyRound className="h-8 w-8 mx-auto text-descript-600 dark:text-descript-400 mb-2" />
@@ -368,8 +306,8 @@ export const CredentialList: React.FC<CredentialListProps> = ({
                     </div>
                     <div className="p-3 rounded-lg bg-base-950 text-base-100">
                       <SecretRevealRow
-                        value={keypair.privateKeyPem}
-                        maskedValue={'-----BEGIN PRIVATE KEY-----\n••••••••••••••••••••••••••••••••••••••••••••••••\n-----END PRIVATE KEY-----'}
+                        value={stripPemBoundaries(keypair.privateKeyPem)}
+                        maskedValue="••••••••••••••••••••••••••••••••"
                         copyLabel="Copy private key"
                         copiedMessage="Private key copied"
                         multiline
@@ -389,37 +327,7 @@ export const CredentialList: React.FC<CredentialListProps> = ({
                   </label>
                 </div>
               )}
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <textarea
-                rows={4}
-                value={importInput}
-                onChange={(e) => {
-                  setImportInput(e.target.value);
-                  setImportedInfo(null);
-                  setImportError(null);
-                }}
-                placeholder="Paste the existing public key"
-                className="w-full p-3 rounded-lg border border-base-300 dark:border-base-700 bg-white dark:bg-base-950 font-mono text-xs text-base-900 dark:text-base-100"
-              />
-              <p className="text-xs text-base-500 dark:text-base-400">
-                Use this only if the matching private key is already installed in your agent runtime. Otherwise, generate a new key.
-              </p>
-              <div className="flex items-center gap-3">
-                <Button variant="outline" size="sm" onClick={handleValidateImport}>
-                  Validate Key
-                </Button>
-                {importedInfo && (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-identity-700 dark:text-identity-400">
-                    <CheckCircle2 className="h-4 w-4" />
-                    Public key is valid
-                  </span>
-                )}
-              </div>
-              {importError && <p className="text-xs text-red-600 dark:text-red-400">{importError}</p>}
-            </div>
-          )}
+          </div>
         </div>
       </Modal>
 
