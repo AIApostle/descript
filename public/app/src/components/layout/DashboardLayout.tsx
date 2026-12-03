@@ -41,7 +41,7 @@ const navigationGroups = [
   {
     label: 'SECURITY & OPERATIONS',
     items: [
-      { to: '/credentials', label: 'Credentials & Keys', icon: <KeyRound /> },
+      { to: '/dashboard/credentials', label: 'Credentials & Keys', icon: <KeyRound /> },
       { to: '/inboxes', label: 'Agent Inboxes', icon: <Activity /> },
       { to: '/activity', label: 'Authentication Activity', icon: <Activity /> },
     ],
@@ -70,7 +70,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const isActive = (to: string) =>
     to === '/dashboard'
       ? location.pathname === '/dashboard'
-      : location.pathname === to || location.pathname.startsWith(`${to}/`);
+      : to === '/dashboard/credentials'
+        ? location.pathname === '/dashboard/credentials' || location.pathname === '/credentials'
+        : location.pathname === to || location.pathname.startsWith(`${to}/`);
 
   const sidebar = (
     <div className="flex h-full flex-col bg-white dark:bg-base-950">

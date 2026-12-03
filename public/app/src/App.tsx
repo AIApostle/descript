@@ -6,6 +6,7 @@ import { AuthProvider } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { ThemeProvider } from './context/ThemeContext';
 import AgentProfilePage from './pages/AgentProfilePage';
+import CredentialsPage from './pages/CredentialsPage';
 import DashboardPage from './pages/DashboardPage';
 import DeveloperDocsPage from './pages/DeveloperDocsPage';
 import LandingPage from './pages/LandingPage';
@@ -90,8 +91,12 @@ function App() {
                     element={<AuthGuard><ResourceDirectoryPage /></AuthGuard>}
                   />
                   <Route
+                    path="/dashboard/credentials"
+                    element={<AuthGuard><CredentialsPage /></AuthGuard>}
+                  />
+                  <Route
                     path="/credentials"
-                    element={<AuthGuard><ResourceDirectoryPage /></AuthGuard>}
+                    element={<AuthGuard><CredentialsPage /></AuthGuard>}
                   />
                   <Route
                     path="/activity"
