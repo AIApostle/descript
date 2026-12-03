@@ -4,33 +4,20 @@ import {
   AlertCircle,
   ArrowUpRight,
   Bot,
-  KeyRound,
-  Plus,
   ShieldCheck,
 } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
-import { CopyButton } from '../components/common/CopyButton';
 import { DashboardLayout } from '../components/layout/DashboardLayout';
-import { Button } from '../components/ui/Button';
-import { TextField } from '../components/ui/TextField';
 import { useAgents } from '../context/AgentContext';
-import { useNotification } from '../context/NotificationContext';
-import { agentService, apiKeyService, networkService } from '../services/agentService';
+import { agentService, networkService } from '../services/agentService';
 import { api } from '../services/api';
-import type {
-  AgentInboxItem,
-  ApiKey,
-  ApiKeyCreateResponse,
-  AuditEvent,
-  ByteNetwork,
-} from '../types/agent';
+import type { AgentInboxItem, AuditEvent, ByteNetwork } from '../types/agent';
 import { formatRelativeTime } from '../utils/formatting';
 
-type ViewPath = '/networks' | '/credentials' | '/activity' | '/inboxes';
+type ViewPath = '/networks' | '/activity' | '/inboxes';
 
 const pageDetails: Record<ViewPath, { title: string; subtitle: string }> = {
   '/networks': { title: 'Networks', subtitle: 'Namespaces for agent identities and Residences' },
-  '/credentials': { title: 'Developer credentials', subtitle: 'API keys, agent signing keys, and platform credentials' },
   '/activity': { title: 'Activity', subtitle: 'Agent authentication and verification events' },
   '/inboxes': { title: 'Inbox', subtitle: 'Platform authentication requests delivered to your agents' },
 };
@@ -57,126 +44,6 @@ function NetworkDirectory() {
           <p>{network.description}</p>
         </div>
       ))}
-    </div>
-  );
-}
-
-function CredentialsDirectory() {
-  const { agents } = useAgents();
-  const { showToast, showConfirm } = useNotification();
-  const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
-  const [keyName, setKeyName] = useState('');
-  const [createdKey, setCreatedKey] = useState<ApiKeyCreateResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState('');
-
-  const loadKeys = useCallback(async () => {
-    try {
-      const loadedKeys = await apiKeyService.list();
-      setApiKeys(loadedKeys);
-      setError('');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load API keys.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    apiKeyService.list().then((loadedKeys) => {
-      if (!active) return;
-      setApiKeys(loadedKeys);
-      setError('');
-    }).catch((err: unknown) => {
-      if (active) setError(err instanceof Error ? err.message : 'Unable to load API keys.');
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
-    return () => { active = false; };
-  }, []);
-
-  const createKey = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setCreating(true);
-    setCreatedKey(null);
-    try {
-      const key = await apiKeyService.create(keyName.trim());
-      setCreatedKey(key);
-      setKeyName('');
-      await loadKeys();
-      showToast('Developer API key created. Copy the secret now.', 'success');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to create API key.', 'error');
-    } finally {
-      setCreating(false);
-    }
-  };
-
-  const revokeKey = async (key: ApiKey) => {
-    const confirmed = await showConfirm({
-      title: 'Revoke developer API key?',
-      message: `Applications using "${key.name}" will no longer authenticate with this key.`,
-      confirmLabel: 'Revoke key',
-      variant: 'danger',
-    });
-    if (!confirmed) return;
-    try {
-      await apiKeyService.revoke(key.id);
-      await loadKeys();
-      showToast('API key revoked.', 'success');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to revoke API key.', 'error');
-    }
-  };
-
-  const credentials = agents.flatMap((agent) => agent.credentials.map((credential) => ({ agent, credential })));
-
-  return (
-    <div className="resource-stack">
-      <section className="resource-panel">
-        <div className="resource-panel-heading"><div><h2>Developer API keys</h2><p>Used by server-side SDK clients. A secret is shown only once.</p></div><KeyRound /></div>
-        <form className="resource-key-form" onSubmit={createKey}>
-          <TextField label="Key name" value={keyName} onChange={(event) => setKeyName(event.target.value)} placeholder="Production agent service" required />
-          <Button type="submit" loading={creating} disabled={!keyName.trim()} icon={<Plus className="h-4 w-4" />}>Create key</Button>
-        </form>
-        {createdKey && (
-          <div className="one-time-secret">
-            <div><strong>Copy this secret now.</strong><span>Descript will not display it again.</span></div>
-            <code>{createdKey.secret}</code><CopyButton text={createdKey.secret} label="Copy secret" />
-          </div>
-        )}
-        {error && <div className="resource-error"><AlertCircle />{error}</div>}
-        {loading ? <div className="resource-state">Loading API keys…</div> : apiKeys.length ? (
-          <div className="key-list">
-            {apiKeys.map((key) => (
-              <div className="key-row" key={key.id}>
-                <KeyRound /><span><strong>{key.name}</strong><small>{key.keyPrefix}… · Created {formatRelativeTime(key.createdAt)}</small></span>
-                <CopyButton text={key.keyPrefix} label="Copy key prefix" />
-                <button type="button" className="key-revoke" onClick={() => void revokeKey(key)}>Revoke</button>
-              </div>
-            ))}
-          </div>
-        ) : !error ? <div className="resource-state">No developer API keys yet.</div> : null}
-      </section>
-
-      <section className="resource-panel">
-        <div className="resource-panel-heading"><div><h2>Agent keys</h2><p>Keys registered for your agents.</p></div><KeyRound /></div>
-        {!credentials.length ? <div className="resource-state">Register an agent to manage its public-key credentials.</div> : (
-          <div className="key-list">
-            {credentials.map(({ agent, credential }) => (
-              <div className="key-row" key={credential.id}>
-                <KeyRound /><span><strong>{credential.label || 'Agent key'}</strong><small>{agent.name}</small></span>
-                <CopyButton text={credential.publicKey} label="Copy public key" />
-                <div className="flex items-center gap-2">
-                  <span className={`resource-status ${credential.status}`}>{credential.status}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
     </div>
   );
 }
@@ -291,7 +158,6 @@ function ActivityDirectory() {
 function ResourceDirectoryBody({ path }: { path: ViewPath }) {
   switch (path) {
     case '/networks': return <NetworkDirectory />;
-    case '/credentials': return <CredentialsDirectory />;
     case '/activity': return <ActivityDirectory />;
     case '/inboxes': return <InboxDirectory />;
   }

@@ -24,7 +24,11 @@ Availability is not a reservation. A concurrent registration may claim the Resid
 | `client.platforms.revoke_credential(...)` | `POST /platforms/{platform_id}/credentials/{credential_id}/revoke` | Revokes one credential. |
 | `client.platforms.revoke(...)` | `POST /platforms/{platform_id}/revoke` | Revokes the platform and all of its active credentials. |
 
-Developer API keys authorize platform registration and management. Platform client ID and secret authorize platform authentication requests and verification. The SDK sends platform credentials only for platform-authenticated calls, using `X-Descript-Platform-Client-Id` and `X-Descript-Platform-Secret`. Never expose either secret to browser code.
+Platform and developer API-key management require a signed-in developer session token (`token=...` in the SDK). Scoped developer API keys cannot call these management routes. Platform client ID and secret authorize challenge creation and verification only. The SDK sends platform credentials only for those calls, using `X-Descript-Platform-Client-Id` and `X-Descript-Platform-Secret`. Never expose either secret to browser code.
+
+## Developer API-key scopes
+
+API keys support `agents:read`, `agents:write`, and `verify`; empty and unsupported scope sets are rejected. New keys default to `agents:read`. Read scope covers agent records and public credentials; write scope covers agent creation and changes. Inbox reads retain the backend's owner/signature rules. `verify` authorizes Bytecript verification endpoints. API keys cannot administer platforms or API keys. Networks and Residence availability are public catalog operations. Scope checks apply to API-key actors; signed-in developer sessions retain their existing authorization behavior and owner checks.
 
 ## Platform-bound authentication and agent Inbox
 

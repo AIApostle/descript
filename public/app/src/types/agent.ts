@@ -57,6 +57,7 @@ export interface Agent {
   description?: string | null;
   byteNetwork: string;
   residence: string;
+  address?: string | null;
   status: AgentStatus;
   agentType?: string | null;
   capabilities: string[];

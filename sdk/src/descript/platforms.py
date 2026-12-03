@@ -31,7 +31,7 @@ class SyncPlatformsResource:
                 "slug": slug,
                 "domain": domain,
                 "allowedAudiences": allowed_audiences or [],
-                "scopes": scopes or ["challenges:create", "challenges:verify"],
+                "scopes": scopes if scopes is not None else ["challenges:create", "challenges:verify"],
                 "description": description,
             },
         )
@@ -127,7 +127,7 @@ class AsyncPlatformsResource:
                 "slug": slug,
                 "domain": domain,
                 "allowedAudiences": allowed_audiences or [],
-                "scopes": scopes or ["challenges:create", "challenges:verify"],
+                "scopes": scopes if scopes is not None else ["challenges:create", "challenges:verify"],
                 "description": description,
             },
         )

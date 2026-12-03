@@ -53,7 +53,7 @@ class ApiKey(Base):
     key_prefix: Mapped[str] = mapped_column(String(24), nullable=False)
     key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     scopes: Mapped[list[str]] = mapped_column(
-        JSON, default=lambda: ["agents:read", "agents:write", "verify"], nullable=False
+        JSON, default=lambda: ["agents:read"], nullable=False
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -87,7 +87,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         ? location.pathname === '/dashboard/credentials' || location.pathname === '/credentials'
         : location.pathname === to || location.pathname.startsWith(`${to}/`);
 
-  const renderSidebar = (compact = false) => (
+  const renderSidebar = (compact = false, navigationId: string) => (
     <div className="flex h-full flex-col bg-white dark:bg-base-950">
       <div className={`border-b border-base-200 dark:border-base-800 ${compact ? 'flex flex-col items-center px-2 pb-3 pt-5' : 'flex items-center justify-between gap-2 px-4 pb-4 pt-5'}`}>
         <Link to="/" title="Descript home" className={`flex min-w-0 items-center rounded-lg py-1.5 ${compact ? 'justify-center px-0' : 'gap-3 px-2'}`}>
@@ -104,6 +104,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           onClick={() => setSidebarCollapsed((value) => !value)}
           aria-label={compact ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-expanded={!compact}
+          aria-controls={navigationId}
           title={compact ? 'Expand sidebar' : 'Collapse sidebar'}
           className={`hidden h-8 w-8 shrink-0 items-center justify-center rounded-md border border-base-200 font-mono text-sm text-base-500 transition-colors hover:bg-base-100 hover:text-base-900 focus-visible:ring-2 focus-visible:ring-descript-500 dark:border-base-800 dark:text-base-300 dark:hover:bg-base-900 dark:hover:text-white lg:inline-flex ${compact ? 'mt-3' : ''}`}
         >
@@ -111,19 +112,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </button>
       </div>
 
-      <div className={compact ? 'px-2 pb-4 pt-3' : 'px-4 pb-5 pt-4'}>
-        <div title="My Workspace" className={`flex items-center rounded-lg border border-base-200 bg-base-50 dark:border-base-800 dark:bg-base-900 ${compact ? 'justify-center p-2.5' : 'gap-3 px-3 py-2.5'}`}>
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white text-base-500 dark:bg-base-800 dark:text-base-300">
-            <Network className="h-4 w-4" />
-          </span>
-          {!compact && <span className="min-w-0">
-            <span className="block text-[10px] font-medium uppercase tracking-[0.12em] text-base-400">Workspace</span>
-            <span className="mt-0.5 block truncate text-sm font-medium text-base-800 dark:text-base-100">My Workspace</span>
-          </span>}
-        </div>
-      </div>
-
-      <nav className={`flex-1 space-y-5 overflow-y-auto pb-5 ${compact ? 'px-2' : 'px-3'}`} aria-label="Developer console">
+      <nav id={navigationId} className={`flex-1 space-y-5 overflow-y-auto pb-5 pt-4 ${compact ? 'px-2' : 'px-3'}`} aria-label="Developer console">
         {navigationGroups.map((group) => (
           <div key={group.label} className={compact ? 'border-b border-base-100 pb-3 last:border-0 dark:border-base-900' : ''}>
             <h2 className={`mb-2 px-3 text-[10px] font-semibold tracking-[0.12em] text-base-400 ${compact ? 'sr-only' : ''}`}>
@@ -194,7 +183,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   return (
     <div className="min-h-screen bg-base-50 text-base-900 dark:bg-base-950 dark:text-base-50">
       <aside className={`fixed inset-y-0 left-0 z-30 hidden border-r border-base-200 transition-[width] duration-200 ease-out dark:border-base-800 lg:block ${sidebarCollapsed ? 'w-[76px]' : 'w-[252px]'}`}>
-        {renderSidebar(sidebarCollapsed)}
+        {renderSidebar(sidebarCollapsed, 'dashboard-sidebar-navigation')}
       </aside>
 
       {sidebarOpen && (
@@ -214,7 +203,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             >
               <X className="h-4 w-4" />
             </button>
-            {renderSidebar()}
+            {renderSidebar(false, 'mobile-dashboard-sidebar-navigation')}
           </aside>
         </div>
       )}

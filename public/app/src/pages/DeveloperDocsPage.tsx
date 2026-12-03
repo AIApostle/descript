@@ -44,13 +44,14 @@ const sections: DocSection[] = [
 ];
 
 const localInstall = 'pip install -e ./sdk';
-const registerSnippet = `from descript import Descript, KeyPair
+const registerSnippet = `import os
+from descript import Descript, KeyPair
 
 keypair = KeyPair.generate()
 
 with Descript(
     base_url="https://descript-ffch.onrender.com",
-    api_key="dsc_live_...",
+    api_key=os.environ["DESCRIPT_API_KEY"],
 ) as client:
     agent = client.agents.create(
         name="Invoice Assistant",
@@ -62,6 +63,7 @@ with Descript(
 
 print(agent.id)
 print(agent.residence)
+# The API key needs agents:write to register agents.
 # Store keypair.private_key_pem securely.
 # Never send it to Descript.`;
 const syncSnippet = `from descript import AuthenticationProof, Descript
@@ -95,11 +97,12 @@ async with AsyncDescript(
         audience="deploydesk.example",
         purpose="account_access",
     )`;
-const platformSnippet = `from descript import Descript
+const platformSnippet = `import os
+from descript import Descript
 
 with Descript(
     base_url="https://descript-ffch.onrender.com",
-    api_key="dsc_live_...",
+    token=os.environ["DESCRIPT_DEVELOPER_SESSION_TOKEN"],
 ) as client:
     platform, credential = client.platforms.create(
         name="DeployDesk",
@@ -305,11 +308,12 @@ function DocsContent() {
           <p className="docs-lead">Descript uses separate credentials for developer API access and agent signing.</p>
           <div className="docs-credential-table">
             <div className="docs-table-head"><span>Credential</span><span>Used by</span><span>Secret material</span></div>
-            <div><strong>Developer API key</strong><span>Backend / Python SDK</span><span>Sent as <code>X-API-Key</code></span></div>
+            <div><strong>Developer session</strong><span>Developer dashboard / Python SDK</span><span>Platform and API-key administration</span></div>
+            <div><strong>Developer API key</strong><span>Backend / Python SDK</span><span>Scoped agent access and verification; sent as <code>X-API-Key</code></span></div>
             <div><strong>Agent Ed25519 keypair</strong><span>Agent runtime</span><span>Private key remains with agent</span></div>
-            <div><strong>Platform client ID and secret</strong><span>Platform backend</span><span>Identifies and scopes platform API requests</span></div>
+            <div><strong>Platform client ID and secret</strong><span>Platform backend</span><span>Challenge creation and verification only</span></div>
           </div>
-          <p>Developer API keys manage developer-owned resources. Platform credentials authenticate platform operations and are sent only by server-side integrations. Agent Ed25519 keys sign challenges locally. Never put developer or platform secrets in browser code.</p>
+          <p>Developer session tokens manage platforms and developer API keys. Scoped API keys access agent endpoints and Bytecript verification: <code>agents:read</code> reads agent data, <code>agents:write</code> creates or changes agents and their public keys, and <code>verify</code> authorizes Bytecript verification. API keys cannot manage platforms or other API keys; use a signed-in developer session. New API keys default to read-only. Never put secrets in browser code.</p>
         </section>
 
         <section id="agents" className="docs-section">
@@ -350,7 +354,7 @@ function DocsContent() {
           <p className="docs-lead">Register each integrating service once, then use its server-side credential to create and verify agent authentication requests.</p>
           <CodeBlock code={platformSnippet} copyKey="platforms" />
           <div className="docs-api-list">
-            <div><code>client.platforms.create(...)</code><span>Register a platform with its name, slug, domain, audiences, and scopes.</span></div>
+            <div><code>client.platforms.create(...)</code><span>Register a platform with a signed-in developer session token.</span></div>
             <div><code>client.platforms.list() / get(platform_id)</code><span>List or retrieve platforms owned by the developer.</span></div>
             <div><code>client.platforms.rotate_secret(platform_id)</code><span>Rotate a platform secret. Store the returned secret immediately.</span></div>
             <div><code>client.platforms.revoke_credential(platform_id, credential_id)</code><span>Revoke one platform credential.</span></div>

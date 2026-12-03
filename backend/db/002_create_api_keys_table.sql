@@ -5,14 +5,14 @@ CREATE TABLE IF NOT EXISTS public.api_keys (
     name VARCHAR(128) NOT NULL,
     key_prefix VARCHAR(24) NOT NULL,
     key_hash VARCHAR(64) UNIQUE NOT NULL,
-    scopes JSONB NOT NULL DEFAULT '["agents:read", "agents:write", "verify"]'::jsonb,
+    scopes JSONB NOT NULL DEFAULT '["agents:read"]'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     last_used_at TIMESTAMPTZ,
     expires_at TIMESTAMPTZ,
     revoked_at TIMESTAMPTZ
 );
 
-ALTER TABLE public.api_keys ADD COLUMN IF NOT EXISTS scopes JSONB NOT NULL DEFAULT '["agents:read", "agents:write", "verify"]'::jsonb;
+ALTER TABLE public.api_keys ADD COLUMN IF NOT EXISTS scopes JSONB NOT NULL DEFAULT '["agents:read"]'::jsonb;
 ALTER TABLE public.api_keys ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
 
 CREATE INDEX IF NOT EXISTS idx_api_keys_user_id ON public.api_keys(user_id);

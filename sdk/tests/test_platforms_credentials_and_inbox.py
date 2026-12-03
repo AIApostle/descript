@@ -122,6 +122,8 @@ def test_platforms_backend_dependency_and_credentials_and_inbox(deterministic_ke
                 },
             )
         if request.method == "POST" and request.url.path == "/api/v1/api-keys":
+            body = json.loads(request.content.decode())
+            assert body["scopes"] == ["agents:read"]
             return httpx.Response(
                 201,
                 json={
@@ -174,7 +176,7 @@ def test_platforms_backend_dependency_and_credentials_and_inbox(deterministic_ke
 
     http = httpx.Client(base_url="http://testserver", transport=httpx.MockTransport(handler))
     with Descript(
-        api_key="dsc_test",
+        token="developer-session-token",
         base_url="http://testserver",
         environment="development",
         http_client=http,

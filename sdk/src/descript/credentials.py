@@ -75,9 +75,7 @@ class SyncCredentialsResource:
         return [ApiKey.model_validate(row) for row in rows]
 
     def create_api_key(self, name: str, *, scopes: builtins.list[str] | None = None) -> ApiKey:
-        payload: dict[str, Any] = {"name": name}
-        if scopes is not None:
-            payload["scopes"] = scopes
+        payload: dict[str, Any] = {"name": name, "scopes": scopes if scopes is not None else ["agents:read"]}
         return ApiKey.model_validate(self._t.request("POST", "/api-keys", json=payload))
 
     def revoke_api_key(self, key_id: str) -> None:
@@ -151,9 +149,7 @@ class AsyncCredentialsResource:
         return [ApiKey.model_validate(row) for row in rows]
 
     async def create_api_key(self, name: str, *, scopes: builtins.list[str] | None = None) -> ApiKey:
-        payload: dict[str, Any] = {"name": name}
-        if scopes is not None:
-            payload["scopes"] = scopes
+        payload: dict[str, Any] = {"name": name, "scopes": scopes if scopes is not None else ["agents:read"]}
         return ApiKey.model_validate(await self._t.request("POST", "/api-keys", json=payload))
 
     async def revoke_api_key(self, key_id: str) -> None:

@@ -137,7 +137,7 @@ with Descript(
         ...
 ```
 
-Register a platform with `client.platforms.create(...)` using a developer API key. The returned client secret is shown once; store it server-side. The platform credential is used only for platform-authenticated requests and is distinct from developer API keys and agent signing keys.
+Register a platform with `client.platforms.create(...)` using a signed-in developer session token (`token=...`), not a scoped developer API key. Platform and developer API-key administration are session-only. The returned client secret is shown once; store it server-side. The platform credential is used only for platform challenge creation and verification, and is distinct from developer API keys and agent signing keys. New developer API keys default to `agents:read`; grant `agents:write` or `verify` only when needed.
 
 ---
 

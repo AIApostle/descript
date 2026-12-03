@@ -299,7 +299,7 @@ class IssuerInfoOut(BaseModel):
 
 class ApiKeyCreateRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=128)
-    scopes: list[str] = Field(default_factory=lambda: ["agents:read", "agents:write", "verify"])
+    scopes: list[str] = Field(default_factory=lambda: ["agents:read"])
 
     @field_validator("scopes")
     @classmethod

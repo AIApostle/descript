@@ -63,9 +63,10 @@ src/descript/
 
 ## 3. Credential Separation
 
-1. **Developer API Key (`api_key`, `dsc_live_...`):** Authenticates developer control-plane calls (`agents`, `credentials`, `api_keys`, `platforms`).
-2. **Platform Credentials (`platform_id`, `platform_client_id`, `platform_client_secret`):** Identifies a relying platform backend on server-to-server challenge/verify requests. Never used in browser frontends or shared with agents.
-3. **Agent Identity Keypair (`KeyPair` / `Signer`, Ed25519):** Held exclusively by the agent runtime or its controller. Signs challenges and messages; only public keys are sent to Descript.
+1. **Developer session token (`token`):** Authenticates platform and developer API-key administration. Obtain it through the signed-in developer session.
+2. **Developer API Key (`api_key`, `dsc_live_...`):** Authenticates scoped agent API calls and Bytecript verification. Supported scopes are `agents:read`, `agents:write`, and `verify`; new keys default to read-only. API keys cannot administer platforms or API keys.
+3. **Platform Credentials (`platform_id`, `platform_client_id`, `platform_client_secret`):** Identifies a relying platform backend on server-to-server challenge creation and verification. Never used in browser frontends or shared with agents.
+4. **Agent Identity Keypair (`KeyPair` / `Signer`, Ed25519):** Held exclusively by the agent runtime or its controller. Signs challenges and messages; only public keys are sent to Descript.
 
 ---
 
