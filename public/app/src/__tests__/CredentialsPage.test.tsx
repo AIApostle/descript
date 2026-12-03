@@ -1,11 +1,15 @@
 import '@testing-library/jest-dom/vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotificationProvider } from '../context/NotificationContext';
 import { ThemeProvider } from '../context/ThemeContext';
 import { platformService } from '../services/agentService';
 import CredentialsPage from '../pages/CredentialsPage';
+
+beforeEach(() => {
+  window.localStorage.clear();
+});
 
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({
@@ -136,6 +140,28 @@ vi.mock('../services/agentService', async () => {
 });
 
 describe('CredentialsPage (/dashboard/credentials)', () => {
+  it('collapses the desktop sidebar with a symbol toggle and remembers the choice', async () => {
+    render(
+      <MemoryRouter initialEntries={['/dashboard/credentials']}>
+        <ThemeProvider>
+          <NotificationProvider>
+            <CredentialsPage />
+          </NotificationProvider>
+        </ThemeProvider>
+      </MemoryRouter>
+    );
+
+    const collapseButton = screen.getByRole('button', { name: 'Collapse sidebar' });
+    expect(collapseButton).toHaveTextContent('<');
+    fireEvent.click(collapseButton);
+
+    const expandButton = screen.getByRole('button', { name: 'Expand sidebar' });
+    expect(expandButton).toHaveTextContent('>');
+    expect(window.localStorage.getItem('descript:dashboard-sidebar-collapsed')).toBe('true');
+    fireEvent.click(expandButton);
+    expect(window.localStorage.getItem('descript:dashboard-sidebar-collapsed')).toBe('false');
+  });
+
   it('renders credential sections clearly and reveals masked values with the eye control', async () => {
     render(
       <MemoryRouter initialEntries={['/dashboard/credentials']}>
@@ -147,9 +173,9 @@ describe('CredentialsPage (/dashboard/credentials)', () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByRole('heading', { name: 'Credentials & Keys', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Developer credentials', level: 1 })).toBeInTheDocument();
     expect(
-      screen.getByText('Manage the keys and credentials used by your workspace, agents, and platforms.')
+      screen.getByText('Manage API access and credentials for your agents and platforms.')
     ).toBeInTheDocument();
 
     await waitFor(() => {
@@ -165,10 +191,8 @@ describe('CredentialsPage (/dashboard/credentials)', () => {
     expect(screen.getByText('Primary Runtime Key')).toBeInTheDocument();
     expect(screen.getByText('DemoBank')).toBeInTheDocument();
     expect(screen.getByText('dsc_plt_123456')).toBeInTheDocument();
-    expect(screen.getByText('Descript Identity Authority')).toBeInTheDocument();
-    expect(
-      screen.getByText('Use this public key in your application to check that a signature was issued by Descript.')
-    ).toBeInTheDocument();
+    expect(screen.queryByText('Descript Identity Authority')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /Verification Key/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Bytecript/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Create API key' }));
@@ -176,8 +200,13 @@ describe('CredentialsPage (/dashboard/credentials)', () => {
     expect(screen.getByText('Create agents and update their profiles or keys.')).toBeInTheDocument();
     expect(screen.getByText('Verify signed agent identity data.')).toBeInTheDocument();
     expect(
-      screen.getByText('These permissions are saved with the key, but are not yet enforced by the API. They do not currently restrict what the key can access.')
+      screen.getByText('These scopes limit what this key can access. Choose only the permissions this integration needs.')
     ).toBeInTheDocument();
+    const scopeCheckboxes = screen.getAllByRole('checkbox');
+    expect(scopeCheckboxes[0]).toBeChecked();
+    expect(scopeCheckboxes[1]).not.toBeChecked();
+    expect(scopeCheckboxes[2]).not.toBeChecked();
+    expect(screen.queryByText(/not yet enforced/)).not.toBeInTheDocument();
   });
 
   it('opens platform registration from the unified section and exposes copy controls', async () => {
@@ -192,7 +221,7 @@ describe('CredentialsPage (/dashboard/credentials)', () => {
     );
 
     await waitFor(() => expect(screen.getByText('DemoBank')).toBeInTheDocument());
-    expect(screen.getByRole('tab', { name: /Platform Credentials/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: /Platforms/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByText('CI Worker Key')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copy Client ID' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copy Prefix' })).toBeInTheDocument();

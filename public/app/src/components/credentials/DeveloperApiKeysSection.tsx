@@ -62,7 +62,7 @@ export const DeveloperApiKeysSection: React.FC<DeveloperApiKeysSectionProps> = (
   const { showToast, showConfirm } = useNotification();
   const [createOpen, setCreateOpen] = useState(false);
   const [keyName, setKeyName] = useState('');
-  const [selectedScopes, setSelectedScopes] = useState<string[]>([...AVAILABLE_API_KEY_SCOPES]);
+  const [selectedScopes, setSelectedScopes] = useState<string[]>(['agents:read']);
   const [creating, setCreating] = useState(false);
   const [rotatingId, setRotatingId] = useState<string | null>(null);
   const [oneTimeKey, setOneTimeKey] = useState<ApiKeyCreateResponse | null>(null);
@@ -82,7 +82,7 @@ export const DeveloperApiKeysSection: React.FC<DeveloperApiKeysSectionProps> = (
       const created = await apiKeyService.create(keyName.trim(), selectedScopes);
       setOneTimeKey(created);
       setKeyName('');
-      setSelectedScopes([...AVAILABLE_API_KEY_SCOPES]);
+      setSelectedScopes(['agents:read']);
       setCreateOpen(false);
       await onRefresh();
       showToast('Developer API key created. Copy the secret now.', 'success');
@@ -155,7 +155,7 @@ export const DeveloperApiKeysSection: React.FC<DeveloperApiKeysSectionProps> = (
           <div className="flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-descript-600 dark:text-descript-400" />
             <h2 id="developer-api-keys-heading" className="text-base font-semibold text-base-950 dark:text-white">
-              Developer API Keys
+              API keys
             </h2>
           </div>
           <p className="text-xs text-base-500 dark:text-base-400 mt-1">
@@ -219,7 +219,7 @@ export const DeveloperApiKeysSection: React.FC<DeveloperApiKeysSectionProps> = (
             <KeyRound className="h-6 w-6 mx-auto text-base-400 mb-2" />
             <p className="text-sm font-medium text-base-900 dark:text-base-100">No developer API keys created</p>
             <p className="text-xs text-base-500 dark:text-base-400 mt-1">
-              Create an API key to manage agents, residences, and platforms programmatically.
+              Create a key for backend or Python SDK access to Descript's agent APIs.
             </p>
           </div>
         ) : (
@@ -369,7 +369,7 @@ export const DeveloperApiKeysSection: React.FC<DeveloperApiKeysSectionProps> = (
           </fieldset>
 
           <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-            These permissions are saved with the key, but are not yet enforced by the API. They do not currently restrict what the key can access.
+            These scopes limit what this key can access. Choose only the permissions this integration needs.
           </p>
         </form>
       </Modal>

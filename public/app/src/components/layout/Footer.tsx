@@ -36,8 +36,8 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
-                <Link to="/developers" className="hover:text-base-900 dark:hover:text-white transition-colors">
-                  Credentials & Keys
+                <Link to="/dashboard/credentials" className="hover:text-base-900 dark:hover:text-white transition-colors">
+                  Developer
                 </Link>
               </li>
             </ul>
@@ -85,7 +85,7 @@ export default function Footer() {
                 <Link to="/inboxes" className="hover:text-base-900 dark:hover:text-white transition-colors">Inbox</Link>
               </li>
               <li>
-                <Link to="/activity" className="hover:text-base-900 dark:hover:text-white transition-colors">Authentication Activity</Link>
+                <Link to="/activity" className="hover:text-base-900 dark:hover:text-white transition-colors">Activity</Link>
               </li>
             </ul>
           </div>

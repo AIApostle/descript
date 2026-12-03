@@ -3,20 +3,18 @@ import { useSearchParams } from 'react-router-dom';
 import { AgentKeysSection } from '../components/credentials/AgentKeysSection';
 import { DeveloperApiKeysSection } from '../components/credentials/DeveloperApiKeysSection';
 import { PlatformCredentialsSection } from '../components/credentials/PlatformCredentialsSection';
-import { VerificationKeysSection } from '../components/credentials/VerificationKeysSection';
 import { DashboardLayout } from '../components/layout/DashboardLayout';
 import { useAgents } from '../context/AgentContext';
-import { apiKeyService, platformService, verifyService } from '../services/agentService';
-import type { ApiKey, IssuerInfo, Platform } from '../types/agent';
+import { apiKeyService, platformService } from '../services/agentService';
+import type { ApiKey, Platform } from '../types/agent';
 
-type CredentialsTab = 'all' | 'api-keys' | 'agent-keys' | 'platforms' | 'verification-keys';
+type CredentialsTab = 'all' | 'api-keys' | 'agent-keys' | 'platforms';
 
 function getCredentialsTab(section: string | null): CredentialsTab {
   switch (section) {
     case 'api-keys':
     case 'agent-keys':
     case 'platforms':
-    case 'verification-keys':
       return section;
     default:
       return 'all';
@@ -34,10 +32,6 @@ export default function CredentialsPage() {
   const [platforms, setPlatforms] = useState<Platform[]>([]);
   const [platformsLoading, setPlatformsLoading] = useState(true);
   const [platformsError, setPlatformsError] = useState('');
-
-  const [issuer, setIssuer] = useState<IssuerInfo | null>(null);
-  const [issuerLoading, setIssuerLoading] = useState(true);
-  const [issuerError, setIssuerError] = useState('');
 
   const loadApiKeys = useCallback(async () => {
     setApiKeysLoading(true);
@@ -65,48 +59,32 @@ export default function CredentialsPage() {
     }
   }, []);
 
-  const loadIssuer = useCallback(async () => {
-    setIssuerLoading(true);
-    try {
-      const data = await verifyService.getIssuer();
-      setIssuer(data);
-      setIssuerError('');
-    } catch (err) {
-      setIssuerError(err instanceof Error ? err.message : 'Unable to load Descript verification keys.');
-    } finally {
-      setIssuerLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    void Promise.all([loadApiKeys(), loadPlatforms(), loadIssuer()]);
-  }, [loadApiKeys, loadPlatforms, loadIssuer]);
+    void Promise.all([loadApiKeys(), loadPlatforms()]);
+  }, [loadApiKeys, loadPlatforms]);
 
   const totalAgentKeyCount = agents.reduce((sum, a) => sum + a.credentials.length, 0);
   const activePlatformCredCount = platforms.reduce(
     (sum, p) => sum + p.credentials.filter((c) => c.status === 'active').length,
     0
   );
-  const verificationKeyCount = issuer ? 1 : 0;
-
   const tabs: Array<{ id: CredentialsTab; label: string; count?: number }> = [
     { id: 'all', label: 'Overview' },
-    { id: 'api-keys', label: 'Developer API Keys', count: apiKeys.length },
-    { id: 'agent-keys', label: 'Agent Keys', count: totalAgentKeyCount },
-    { id: 'platforms', label: 'Platform Credentials', count: activePlatformCredCount },
-    { id: 'verification-keys', label: 'Verification Key', count: verificationKeyCount },
+    { id: 'api-keys', label: 'API keys', count: apiKeys.length },
+    { id: 'agent-keys', label: 'Agent keys', count: totalAgentKeyCount },
+    { id: 'platforms', label: 'Platforms', count: activePlatformCredCount },
   ];
 
   return (
     <DashboardLayout
-      title="Credentials & Keys"
-      subtitle="Manage the keys and credentials used by your workspace, agents, and platforms."
+      title="Developer credentials"
+      subtitle="Manage API access and credentials for your agents and platforms."
     >
       <div className="space-y-6">
         {/* Section Tabs */}
         <div
           role="tablist"
-          aria-label="Credentials and keys sections"
+          aria-label="Developer credential sections"
           className="flex flex-wrap gap-2 border-b border-base-200 dark:border-base-800 pb-3"
         >
           {tabs.map((tab) => {
@@ -140,7 +118,7 @@ export default function CredentialsPage() {
           })}
         </div>
 
-        {/* Four Primary Sections */}
+        {/* Developer-managed credentials */}
         <div className="space-y-6">
           {(activeTab === 'all' || activeTab === 'api-keys') && (
             <DeveloperApiKeysSection
@@ -169,13 +147,6 @@ export default function CredentialsPage() {
             />
           )}
 
-          {(activeTab === 'all' || activeTab === 'verification-keys') && (
-            <VerificationKeysSection
-              issuer={issuer}
-              loading={issuerLoading}
-              error={issuerError}
-            />
-          )}
         </div>
       </div>
     </DashboardLayout>

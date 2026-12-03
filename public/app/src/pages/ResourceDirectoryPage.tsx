@@ -30,8 +30,8 @@ type ViewPath = '/networks' | '/credentials' | '/activity' | '/inboxes';
 
 const pageDetails: Record<ViewPath, { title: string; subtitle: string }> = {
   '/networks': { title: 'Networks', subtitle: 'Namespaces for agent identities and Residences' },
-  '/credentials': { title: 'Credentials & Keys', subtitle: 'Developer API keys and agent public keys' },
-  '/activity': { title: 'Authentication Activity', subtitle: 'Authentication-related agent audit events' },
+  '/credentials': { title: 'Developer credentials', subtitle: 'API keys, agent signing keys, and platform credentials' },
+  '/activity': { title: 'Activity', subtitle: 'Agent authentication and verification events' },
   '/inboxes': { title: 'Inbox', subtitle: 'Platform authentication requests delivered to your agents' },
 };
 
@@ -271,14 +271,14 @@ function ActivityDirectory() {
         .map((event) => ({ event, agentName: agent.name })))
         .sort((a, b) => Date.parse(b.event.createdAt) - Date.parse(a.event.createdAt)));
     }).catch((err: unknown) => {
-      if (active) setError(err instanceof Error ? err.message : 'Unable to load authentication activity.');
+      if (active) setError(err instanceof Error ? err.message : 'Unable to load activity.');
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [agents]);
 
-  if (loading) return <div className="resource-state">Loading authentication activity…</div>;
+  if (loading) return <div className="resource-state">Loading activity…</div>;
   if (error) return <div className="resource-error"><AlertCircle />Unable to load activity. {error}</div>;
-  if (!events.length) return <div className="resource-empty"><span className="resource-empty-icon"><Activity /></span><h2>No authentication activity yet</h2><p>Authentication-related audit events will appear after agents complete supported verification flows.</p></div>;
+  if (!events.length) return <div className="resource-empty"><span className="resource-empty-icon"><Activity /></span><h2>No activity yet</h2><p>Agent authentication and verification events will appear here.</p></div>;
   return <div className="resource-panel activity-list">{events.map(({ event, agentName }) => (
     <div className="activity-row" key={event.id}>
       <span className="activity-icon"><ShieldCheck /></span>

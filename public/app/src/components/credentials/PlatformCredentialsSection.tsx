@@ -149,11 +149,11 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
           <div className="flex items-center gap-2">
             <Globe className="h-4 w-4 text-descript-600 dark:text-descript-400" />
             <h2 id="platform-credentials-heading" className="text-base font-semibold text-base-950 dark:text-white">
-              Platform Credentials
+              Platforms
             </h2>
           </div>
           <p className="text-xs text-base-500 dark:text-base-400 mt-1">
-            Server-to-server `client_id` and `client_secret` credentials used by relying platforms to issue and verify challenges.
+            Server credentials let a registered platform request agent authentication and verify challenge responses.
           </p>
         </div>
         <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => {
