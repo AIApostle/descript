@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Fingerprint, Globe, KeyRound, ShieldCheck } from 'lucide-react';
 import { AgentKeysSection } from '../components/credentials/AgentKeysSection';
 import { DeveloperApiKeysSection } from '../components/credentials/DeveloperApiKeysSection';
 import { PlatformCredentialsSection } from '../components/credentials/PlatformCredentialsSection';
@@ -70,10 +69,6 @@ export default function CredentialsPage() {
     void Promise.all([loadApiKeys(), loadPlatforms(), loadIssuer()]);
   }, [loadApiKeys, loadPlatforms, loadIssuer]);
 
-  const nowMs = Date.now();
-  const activeApiKeyCount = apiKeys.filter(
-    (k) => !k.revokedAt && (!k.expiresAt || new Date(k.expiresAt).getTime() > nowMs)
-  ).length;
   const totalAgentKeyCount = agents.reduce((sum, a) => sum + a.credentials.length, 0);
   const activePlatformCredCount = platforms.reduce(
     (sum, p) => sum + p.credentials.filter((c) => c.status === 'active').length,
@@ -81,58 +76,20 @@ export default function CredentialsPage() {
   );
   const verificationKeyCount = issuer ? 1 : 0;
 
-  const metrics = [
-    {
-      label: 'Active Developer API Keys',
-      value: apiKeysLoading && apiKeys.length === 0 ? '—' : activeApiKeyCount,
-      icon: <KeyRound className="h-4 w-4" />,
-    },
-    {
-      label: 'Registered Agent Public Keys',
-      value: agentsLoading && agents.length === 0 ? '—' : totalAgentKeyCount,
-      icon: <Fingerprint className="h-4 w-4" />,
-    },
-    {
-      label: 'Active Platform Credentials',
-      value: platformsLoading && platforms.length === 0 ? '—' : activePlatformCredCount,
-      icon: <Globe className="h-4 w-4" />,
-    },
-    {
-      label: 'Descript Verification Keys',
-      value: issuerLoading && !issuer ? '—' : verificationKeyCount,
-      icon: <ShieldCheck className="h-4 w-4" />,
-    },
-  ];
-
   const tabs: Array<{ id: CredentialsTab; label: string; count?: number }> = [
-    { id: 'all', label: 'All Sections' },
+    { id: 'all', label: 'Overview' },
     { id: 'api-keys', label: 'Developer API Keys', count: apiKeys.length },
     { id: 'agent-keys', label: 'Agent Keys', count: totalAgentKeyCount },
     { id: 'platforms', label: 'Platform Credentials', count: activePlatformCredCount },
-    { id: 'verification-keys', label: 'Descript Verification Keys', count: verificationKeyCount },
+    { id: 'verification-keys', label: 'Verification Key', count: verificationKeyCount },
   ];
 
   return (
     <DashboardLayout
       title="Credentials & Keys"
-      subtitle="Manage the credentials and cryptographic keys that secure your Descript integrations."
+      subtitle="Manage the keys and credentials used by your workspace, agents, and platforms."
     >
       <div className="space-y-6">
-        {/* Overview Metrics */}
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-base-200 bg-base-200 xl:grid-cols-4 dark:border-base-800 dark:bg-base-800">
-          {metrics.map((metric) => (
-            <div key={metric.label} className="bg-white px-5 py-5 dark:bg-base-900">
-              <div className="flex items-center gap-2 text-xs font-medium text-base-500 dark:text-base-400">
-                {metric.icon}
-                <span>{metric.label}</span>
-              </div>
-              <div className="mt-3 text-3xl font-semibold tracking-tight text-base-950 dark:text-white">
-                {metric.value}
-              </div>
-            </div>
-          ))}
-        </div>
-
         {/* Section Tabs */}
         <div
           role="tablist"

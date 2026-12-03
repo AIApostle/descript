@@ -20,6 +20,11 @@ import { Modal } from '../ui/Modal';
 import { TextField } from '../ui/TextField';
 
 const AVAILABLE_API_KEY_SCOPES = ['agents:read', 'agents:write', 'verify'] as const;
+const API_KEY_SCOPE_DESCRIPTIONS: Record<(typeof AVAILABLE_API_KEY_SCOPES)[number], string> = {
+  'agents:read': 'Read agent profiles and registered public keys.',
+  'agents:write': 'Create agents and update their profiles or keys.',
+  verify: 'Verify signed agent identity data.',
+};
 
 interface DeveloperApiKeysSectionProps {
   apiKeys: ApiKey[];
@@ -344,28 +349,31 @@ export const DeveloperApiKeysSection: React.FC<DeveloperApiKeysSectionProps> = (
 
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium text-base-700 dark:text-base-200">
-              Permissions / Scopes
+              Permissions
             </legend>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="space-y-2">
               {AVAILABLE_API_KEY_SCOPES.map((scope) => (
                 <label
                   key={scope}
-                  className="flex items-center gap-2 rounded-lg border border-base-200 dark:border-base-700 px-3 py-2 text-xs font-mono text-base-700 dark:text-base-200 cursor-pointer"
+                  className="flex items-start gap-3 rounded-lg border border-base-200 dark:border-base-700 px-3 py-2.5 text-xs text-base-700 dark:text-base-200 cursor-pointer"
                 >
                   <input
                     type="checkbox"
                     checked={selectedScopes.includes(scope)}
                     onChange={() => toggleScope(scope)}
-                    className="accent-descript-600"
+                    className="mt-0.5 accent-descript-600"
                   />
-                  <span>{scope}</span>
+                  <span>
+                    <span className="block font-mono font-medium">{scope}</span>
+                    <span className="mt-0.5 block text-base-500 dark:text-base-400">{API_KEY_SCOPE_DESCRIPTIONS[scope]}</span>
+                  </span>
                 </label>
               ))}
             </div>
           </fieldset>
 
-          <p className="text-xs text-base-500 dark:text-base-400">
-            Keys are issued as Live credentials (`dsc_live_…`). Expiration and rename updates are not exposed by the current backend API.
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            These permissions are saved with the key, but are not yet enforced by the API. They do not currently restrict what the key can access.
           </p>
         </form>
       </Modal>
@@ -373,7 +381,7 @@ export const DeveloperApiKeysSection: React.FC<DeveloperApiKeysSectionProps> = (
       <Modal
         isOpen={Boolean(metadataTarget)}
         onClose={() => setMetadataTarget(null)}
-        title={metadataTarget ? `API Key Metadata — ${metadataTarget.name}` : 'API Key Metadata'}
+        title={metadataTarget ? `API Key Metadata: ${metadataTarget.name}` : 'API Key Metadata'}
         footer={
           <Button variant="outline" onClick={() => setMetadataTarget(null)}>
             Close

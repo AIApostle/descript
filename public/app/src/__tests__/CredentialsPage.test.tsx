@@ -111,7 +111,7 @@ vi.mock('../services/agentService', async () => {
 });
 
 describe('CredentialsPage (/dashboard/credentials)', () => {
-  it('renders overview metrics, all four sections, and masked prefixes from live backend data', async () => {
+  it('renders credential sections clearly and reveals masked values with the eye control', async () => {
     render(
       <MemoryRouter initialEntries={['/dashboard/credentials']}>
         <ThemeProvider>
@@ -124,7 +124,7 @@ describe('CredentialsPage (/dashboard/credentials)', () => {
 
     expect(screen.getByRole('heading', { name: 'Credentials & Keys', level: 1 })).toBeInTheDocument();
     expect(
-      screen.getByText('Manage the credentials and cryptographic keys that secure your Descript integrations.')
+      screen.getByText('Manage the keys and credentials used by your workspace, agents, and platforms.')
     ).toBeInTheDocument();
 
     await waitFor(() => {
@@ -135,9 +135,23 @@ describe('CredentialsPage (/dashboard/credentials)', () => {
     const toggleBtns = screen.getAllByRole('button', { name: 'Reveal value' });
     fireEvent.click(toggleBtns[0]);
     expect(screen.getByText('dsc_live_abcd8f21')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hide value' })).toBeInTheDocument();
+    expect(screen.queryByText('Hide')).not.toBeInTheDocument();
     expect(screen.getByText('Primary Runtime Key')).toBeInTheDocument();
     expect(screen.getByText('DemoBank')).toBeInTheDocument();
     expect(screen.getByText('dsc_plt_123456')).toBeInTheDocument();
     expect(screen.getByText('Descript Identity Authority')).toBeInTheDocument();
+    expect(
+      screen.getByText('Use this public key in your application to check that a signature was issued by Descript.')
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Bytecript/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create API key' }));
+    expect(screen.getByText('Read agent profiles and registered public keys.')).toBeInTheDocument();
+    expect(screen.getByText('Create agents and update their profiles or keys.')).toBeInTheDocument();
+    expect(screen.getByText('Verify signed agent identity data.')).toBeInTheDocument();
+    expect(
+      screen.getByText('These permissions are saved with the key, but are not yet enforced by the API. They do not currently restrict what the key can access.')
+    ).toBeInTheDocument();
   });
 });

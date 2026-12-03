@@ -135,10 +135,10 @@ export const SecretRevealRow: React.FC<SecretRevealRowProps> = ({
           onClick={() => setVisible((prev) => !prev)}
           aria-label={visible ? 'Hide value' : 'Reveal value'}
           aria-pressed={visible}
+          title={visible ? 'Hide value' : 'Reveal value'}
           className="inline-flex items-center gap-1 rounded-md font-medium border border-base-200 dark:border-base-700 bg-white dark:bg-base-800 text-base-700 dark:text-base-200 hover:bg-base-50 dark:hover:bg-base-700 px-2 py-1 text-[11px] transition-colors"
         >
           {visible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-          <span>{visible ? 'Hide' : 'Show'}</span>
         </button>
         <CopyButton text={value} label={copyLabel} copiedMessage={copiedMessage} />
       </div>

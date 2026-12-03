@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   KeyRound,
   Plus,
-  RefreshCw,
   RotateCcw,
   ShieldCheck,
 } from 'lucide-react';
@@ -246,13 +245,6 @@ function PlatformDirectory() {
       <section className="resource-panel">
         <div className="resource-panel-heading">
           <div><h2>Registered platforms</h2><p>Manage platform credentials and allowed audiences.</p></div>
-          <button type="button" className="resource-refresh" onClick={() => {
-            setLoading(true);
-            setError('');
-            void loadPlatforms();
-          }} disabled={loading}>
-            <RefreshCw className="h-3.5 w-3.5" /> Refresh
-          </button>
         </div>
         {loading ? <div className="resource-state">Loading platforms…</div> : platforms.length ? (
           <div className="resource-platform-list">
@@ -299,7 +291,6 @@ function PlatformDirectory() {
           </div>
         ) : !error ? <div className="resource-state">No platforms registered yet.</div> : null}
       </section>
-      <div className="resource-notice"><ShieldCheck /><p><strong>Credential separation.</strong> Developer API keys manage this workspace. Platform credentials authenticate server-to-server challenge requests. Agent private keys remain with each agent runtime.</p></div>
     </div>
   );
 }
@@ -418,7 +409,6 @@ function CredentialsDirectory() {
           </div>
         )}
       </section>
-      <div className="resource-notice"><ShieldCheck /><p><strong>Credential separation.</strong> Developer API keys authenticate workspace requests. Agent private keys sign proofs locally. Platform credentials identify server-side integrations and are managed separately.</p></div>
     </div>
   );
 }
