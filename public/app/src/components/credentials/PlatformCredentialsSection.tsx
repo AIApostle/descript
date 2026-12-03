@@ -14,6 +14,7 @@ import { platformService } from '../../services/agentService';
 import type { Platform, PlatformCredential } from '../../types/agent';
 import { formatUtcDateTime } from '../../utils/formatting';
 import { CopyButton } from '../common/CopyButton';
+import { maskSecretValue, SecretRevealRow } from '../common/SecretControls';
 import { Button } from '../ui/Button';
 
 interface PlatformCredentialsSectionProps {
@@ -137,11 +138,14 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
                 <CopyButton text={oneTimeSecret.credential.clientId} label="Copy Client ID" />
               </div>
               {oneTimeSecret.credential.clientSecret && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 dark:border-amber-800 bg-white dark:bg-base-950 px-3 py-2">
-                  <code className="font-mono text-base-900 dark:text-base-100 break-all">
-                    {oneTimeSecret.credential.clientSecret}
-                  </code>
-                  <CopyButton text={oneTimeSecret.credential.clientSecret} label="Copy Secret" />
+                <div className="rounded-lg border border-amber-200 dark:border-amber-800 bg-white dark:bg-base-950 px-3 py-2">
+                  <SecretRevealRow
+                    value={oneTimeSecret.credential.clientSecret}
+                    maskedValue={maskSecretValue(oneTimeSecret.credential.clientSecret, 12, 4)}
+                    copyLabel="Copy Secret"
+                    copiedMessage="Platform client secret copied"
+                    codeClassName="bg-transparent dark:bg-transparent px-0 py-0 text-xs"
+                  />
                 </div>
               )}
             </div>
@@ -245,8 +249,12 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
                           </div>
                           <div className="flex flex-wrap items-center gap-2 text-[11px] text-base-500 dark:text-base-400">
                             <span>Secret prefix:</span>
-                            <code className="font-mono">{cred.secretPrefix}••••••••</code>
-                            <CopyButton text={cred.secretPrefix} label="Copy Prefix" />
+                            <SecretRevealRow
+                              value={cred.secretPrefix}
+                              maskedValue={`${cred.secretPrefix.slice(0, 8)}••••••••`}
+                              copyLabel="Copy Prefix"
+                              copiedMessage="Secret prefix copied"
+                            />
                             <span>· Scopes: {cred.scopes.join(', ') || 'None'}</span>
                           </div>
                           <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-base-500 dark:text-base-400">

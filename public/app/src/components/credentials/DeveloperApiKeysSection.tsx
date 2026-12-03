@@ -14,6 +14,7 @@ import { apiKeyService } from '../../services/agentService';
 import type { ApiKey, ApiKeyCreateResponse } from '../../types/agent';
 import { formatRelativeTime, formatUtcDateTime } from '../../utils/formatting';
 import { CopyButton } from '../common/CopyButton';
+import { maskSecretValue, SecretRevealRow } from '../common/SecretControls';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 import { TextField } from '../ui/TextField';
@@ -189,11 +190,14 @@ export const DeveloperApiKeysSection: React.FC<DeveloperApiKeysSectionProps> = (
                 Dismiss
               </Button>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 dark:border-amber-800 bg-white dark:bg-base-950 px-3 py-2">
-              <code className="font-mono text-xs text-base-900 dark:text-base-100 break-all">
-                {oneTimeKey.secret}
-              </code>
-              <CopyButton text={oneTimeKey.secret} label="Copy secret" copiedMessage="API key secret copied" />
+            <div className="rounded-lg border border-amber-200 dark:border-amber-800 bg-white dark:bg-base-950 px-3 py-2">
+              <SecretRevealRow
+                value={oneTimeKey.secret}
+                maskedValue={maskSecretValue(oneTimeKey.secret, 12, 4)}
+                copyLabel="Copy secret"
+                copiedMessage="API key secret copied"
+                codeClassName="bg-transparent dark:bg-transparent px-0 py-0 text-xs"
+              />
             </div>
           </div>
         )}
@@ -245,12 +249,12 @@ export const DeveloperApiKeysSection: React.FC<DeveloperApiKeysSectionProps> = (
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-base-600 dark:text-base-300">
-                      <code className="font-mono rounded bg-base-100 dark:bg-base-800 px-2 py-0.5 text-[11px]">
-                        {maskKeyPrefix(key.keyPrefix)}
-                      </code>
-                      <CopyButton text={key.keyPrefix} label="Copy prefix" copiedMessage="Key prefix copied" />
-                    </div>
+                    <SecretRevealRow
+                      value={key.keyPrefix}
+                      maskedValue={maskKeyPrefix(key.keyPrefix)}
+                      copyLabel="Copy prefix"
+                      copiedMessage="Key prefix copied"
+                    />
 
                     <div className="flex flex-wrap items-center gap-1.5">
                       {(key.scopes.length > 0 ? key.scopes : ['default']).map((scope) => (

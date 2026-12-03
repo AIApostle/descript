@@ -15,6 +15,7 @@ import type { Credential } from '../../types/agent';
 import { formatFingerprint, formatUtcDateTime } from '../../utils/formatting';
 import { downloadTextFile } from '../../utils/download';
 import { CopyButton } from '../common/CopyButton';
+import { SecretRevealRow } from '../common/SecretControls';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Modal } from '../ui/Modal';
@@ -377,21 +378,25 @@ export const CredentialList: React.FC<CredentialListProps> = ({
                       <span className="text-xs font-medium text-base-600 dark:text-base-300">
                         Private Key (PKCS#8 PEM)
                       </span>
-                      <div className="flex items-center gap-2">
-                        <CopyButton text={keypair.privateKeyPem} label="Copy PEM" />
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          icon={<Download className="h-3.5 w-3.5" />}
-                          onClick={() => downloadTextFile(`${agentId}-rotated-key.pem`, keypair.privateKeyPem)}
-                        >
-                          Download .pem
-                        </Button>
-                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        icon={<Download className="h-3.5 w-3.5" />}
+                        onClick={() => downloadTextFile(`${agentId}-rotated-key.pem`, keypair.privateKeyPem)}
+                      >
+                        Download .pem
+                      </Button>
                     </div>
-                    <pre className="p-3 rounded-lg bg-base-950 text-base-100 font-mono text-[11px] overflow-x-auto">
-                      {keypair.privateKeyPem}
-                    </pre>
+                    <div className="p-3 rounded-lg bg-base-950 text-base-100">
+                      <SecretRevealRow
+                        value={keypair.privateKeyPem}
+                        maskedValue={'-----BEGIN PRIVATE KEY-----\n••••••••••••••••••••••••••••••••••••••••••••••••\n-----END PRIVATE KEY-----'}
+                        copyLabel="Copy PEM"
+                        copiedMessage="Private key PEM copied"
+                        multiline
+                        codeClassName="text-base-100 text-[11px]"
+                      />
+                    </div>
                   </div>
 
                   <div className="p-3 rounded-lg bg-base-50 dark:bg-base-950 border border-base-200 dark:border-base-800 text-xs font-mono text-base-700 dark:text-base-300 break-all">

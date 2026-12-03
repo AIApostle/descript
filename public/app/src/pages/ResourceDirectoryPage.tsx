@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { CopyButton } from '../components/common/CopyButton';
+import { maskSecretValue, SecretRevealRow } from '../components/common/SecretControls';
 import { DashboardLayout } from '../components/layout/DashboardLayout';
 import { Button } from '../components/ui/Button';
 import { TextField } from '../components/ui/TextField';
@@ -229,8 +230,16 @@ function PlatformDirectory() {
           <div className="one-time-secret">
             <div><strong>Copy this platform secret now.</strong><span>Descript cannot show it again.</span></div>
             <span className="resource-platform-client-id">Client ID: <code>{oneTimeCredential.clientId}</code></span>
-            <code>{oneTimeCredential.clientSecret}</code>
-            {oneTimeCredential.clientSecret && <CopyButton text={oneTimeCredential.clientSecret} label="Copy secret" />}
+            {oneTimeCredential.clientSecret && (
+              <div className="col-span-2">
+                <SecretRevealRow
+                  value={oneTimeCredential.clientSecret}
+                  maskedValue={maskSecretValue(oneTimeCredential.clientSecret, 12, 4)}
+                  copyLabel="Copy secret"
+                  copiedMessage="Platform secret copied"
+                />
+              </div>
+            )}
           </div>
         )}
       </section>
@@ -262,8 +271,13 @@ function PlatformDirectory() {
                 <div className="resource-platform-credentials">
                   {platform.credentials.map((credential) => (
                     <div className="resource-platform-credential" key={credential.id}>
-                      <span>
-                        <code>{credential.secretPrefix}…</code>
+                      <span className="space-y-1">
+                        <SecretRevealRow
+                          value={credential.secretPrefix}
+                          maskedValue={`${credential.secretPrefix.slice(0, 8)}••••••••`}
+                          copyLabel="Copy prefix"
+                          copiedMessage="Secret prefix copied"
+                        />
                         <small>{credential.scopes.join(', ') || 'No scopes'} · {credential.status}</small>
                       </span>
                       {credential.status === 'active' && platform.status === 'active' && (

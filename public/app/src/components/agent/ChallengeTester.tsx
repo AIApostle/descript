@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { CheckCircle2, KeyRound, ShieldCheck, Sparkles, XCircle } from 'lucide-react';
+import { CheckCircle2, Eye, EyeOff, KeyRound, ShieldCheck, Sparkles, XCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useNotification } from '../../context/NotificationContext';
 import { authenticationService } from '../../services/agentService';
 import type { AuthenticationRequest, AuthenticationVerifyResult } from '../../types/agent';
 import { buildCanonicalChallengePayloadV21, signChallengeV21 } from '../../utils/crypto';
 import { CopyButton } from '../common/CopyButton';
+import { SecretInput } from '../common/SecretControls';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 
@@ -22,6 +23,7 @@ export const ChallengeTester: React.FC<ChallengeTesterProps> = ({ agentId, onVer
   const [purpose, setPurpose] = useState('account_access');
   const [challenge, setChallenge] = useState<AuthenticationRequest | null>(null);
   const [privateKeyInput, setPrivateKeyInput] = useState('');
+  const [showPrivateKey, setShowPrivateKey] = useState(false);
   const [signatureInput, setSignatureInput] = useState('');
   const [loadingChallenge, setLoadingChallenge] = useState(false);
   const [verifying, setVerifying] = useState(false);
@@ -103,27 +105,35 @@ export const ChallengeTester: React.FC<ChallengeTesterProps> = ({ agentId, onVer
       <div className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium text-base-700 dark:text-base-300 mb-1.5">
-              Platform Client ID
-            </label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label htmlFor="challenge-platform-client-id" className="block text-xs font-medium text-base-700 dark:text-base-300">
+                Platform Client ID
+              </label>
+              {clientId && <CopyButton text={clientId} label="Copy ID" copiedMessage="Client ID copied" />}
+            </div>
             <input
+              id="challenge-platform-client-id"
+              name="platform_client_id"
               type="text"
+              autoComplete="off"
+              spellCheck={false}
               value={clientId}
               onChange={(e) => setClientId(e.target.value)}
               placeholder="dsc_plt_..."
-              className="w-full px-3.5 py-2 rounded-lg border border-base-300 dark:border-base-700 bg-white dark:bg-base-950 font-mono text-xs text-base-900 dark:text-base-100"
+              className="w-full px-3.5 py-2 rounded-lg border border-base-300 dark:border-base-700 bg-white dark:bg-base-950 font-mono text-xs text-base-900 dark:text-base-100 focus:border-descript-500 focus:ring-2 focus:ring-descript-500/20 outline-none transition-colors"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-base-700 dark:text-base-300 mb-1.5">
+            <label htmlFor="challenge-platform-client-secret" className="block text-xs font-medium text-base-700 dark:text-base-300 mb-1.5">
               Platform Client Secret (kept in memory only)
             </label>
-            <input
-              type="password"
+            <SecretInput
+              id="challenge-platform-client-secret"
+              name="platform_client_secret"
               value={clientSecret}
-              onChange={(e) => setClientSecret(e.target.value)}
+              onValueChange={setClientSecret}
               placeholder="dsc_sec_..."
-              className="w-full px-3.5 py-2 rounded-lg border border-base-300 dark:border-base-700 bg-white dark:bg-base-950 font-mono text-xs text-base-900 dark:text-base-100"
+              copiedMessage="Platform client secret copied"
             />
           </div>
         </div>
@@ -186,16 +196,49 @@ export const ChallengeTester: React.FC<ChallengeTesterProps> = ({ agentId, onVer
             </div>
 
             <div className="space-y-2">
-              <label className="block text-xs font-medium text-base-600 dark:text-base-300">
-                Optional: Sign Locally in Browser with Saved Private Key (.pem or base64)
-              </label>
-              <textarea
-                rows={3}
-                value={privateKeyInput}
-                onChange={(e) => setPrivateKeyInput(e.target.value)}
-                placeholder="Paste private key PEM or base64 to sign v2.1 payload locally (stays in browser memory)"
-                className="w-full p-2.5 rounded-lg border border-base-300 dark:border-base-700 bg-white dark:bg-base-900 font-mono text-xs text-base-900 dark:text-base-100"
-              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="challenge-private-key" className="block text-xs font-medium text-base-600 dark:text-base-300">
+                  Optional: Sign Locally in Browser with Saved Private Key (.pem or base64)
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowPrivateKey((prev) => !prev)}
+                    aria-label={showPrivateKey ? 'Hide private key' : 'Reveal private key'}
+                    aria-pressed={showPrivateKey}
+                    className="inline-flex items-center gap-1 rounded-md font-medium border border-base-200 dark:border-base-700 bg-white dark:bg-base-800 text-base-700 dark:text-base-200 hover:bg-base-50 dark:hover:bg-base-700 px-2 py-1 text-[11px] transition-colors"
+                  >
+                    {showPrivateKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    <span>{showPrivateKey ? 'Hide' : 'Show'}</span>
+                  </button>
+                  {privateKeyInput && (
+                    <CopyButton text={privateKeyInput} label="Copy Key" copiedMessage="Private key copied" />
+                  )}
+                </div>
+              </div>
+              {showPrivateKey ? (
+                <textarea
+                  id="challenge-private-key"
+                  rows={3}
+                  value={privateKeyInput}
+                  onChange={(e) => setPrivateKeyInput(e.target.value)}
+                  placeholder="Paste private key PEM or base64 to sign v2.1 payload locally (stays in browser memory)"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="w-full p-2.5 rounded-lg border border-base-300 dark:border-base-700 bg-white dark:bg-base-900 font-mono text-xs text-base-900 dark:text-base-100"
+                />
+              ) : (
+                <input
+                  id="challenge-private-key"
+                  type="password"
+                  value={privateKeyInput}
+                  onChange={(e) => setPrivateKeyInput(e.target.value)}
+                  placeholder="Paste private key PEM or base64 (masked — click Show to inspect)"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="w-full px-3 py-2 rounded-lg border border-base-300 dark:border-base-700 bg-white dark:bg-base-900 font-mono text-xs text-base-900 dark:text-base-100"
+                />
+              )}
               <Button
                 variant="outline"
                 size="sm"

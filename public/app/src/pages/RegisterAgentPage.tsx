@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CopyButton } from '../components/common/CopyButton';
+import { SecretRevealRow } from '../components/common/SecretControls';
 import { DashboardLayout } from '../components/layout/DashboardLayout';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -530,7 +531,6 @@ export default function RegisterAgentPage() {
                         >
                           Regenerate
                         </Button>
-                        <CopyButton text={keypair.privateKeyPem} label="Copy Private Key" />
                         <Button
                           variant="outline"
                           size="sm"
@@ -547,9 +547,16 @@ export default function RegisterAgentPage() {
                         </Button>
                       </div>
                     </div>
-                    <pre className="p-4 rounded-xl bg-base-950 text-base-100 font-mono text-xs overflow-x-auto select-all">
-                      {keypair.privateKeyPem}
-                    </pre>
+                    <div className="p-4 rounded-xl bg-base-950 text-base-100">
+                      <SecretRevealRow
+                        value={keypair.privateKeyPem}
+                        maskedValue={'-----BEGIN PRIVATE KEY-----\n••••••••••••••••••••••••••••••••••••••••••••••••\n-----END PRIVATE KEY-----'}
+                        copyLabel="Copy Private Key"
+                        copiedMessage="Private key copied"
+                        multiline
+                        codeClassName="text-base-100 text-xs"
+                      />
+                    </div>
                   </div>
 
                   <div className="rounded-xl bg-base-50 dark:bg-base-950 border border-base-200 dark:border-base-800 p-4 space-y-2">

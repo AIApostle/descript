@@ -18,6 +18,7 @@ import { generateEd25519Keypair, inspectPublicKey } from '../../utils/crypto';
 import { downloadTextFile } from '../../utils/download';
 import { formatFingerprint, formatUtcDateTime, truncateMiddle } from '../../utils/formatting';
 import { CopyButton } from '../common/CopyButton';
+import { SecretRevealRow } from '../common/SecretControls';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 import { TextField } from '../ui/TextField';
@@ -446,21 +447,25 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
                 <span className="text-xs font-semibold text-amber-700 dark:text-amber-300">
                   Private Key (generated in browser, never transmitted to Descript)
                 </span>
-                <div className="flex gap-2">
-                  <CopyButton text={keypair.privateKeyPem} label="Copy PEM" />
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    icon={<Download className="h-3.5 w-3.5" />}
-                    onClick={() => downloadTextFile('descript-agent-key.pem', keypair.privateKeyPem)}
-                  >
-                    Download .pem
-                  </Button>
-                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={<Download className="h-3.5 w-3.5" />}
+                  onClick={() => downloadTextFile('descript-agent-key.pem', keypair.privateKeyPem)}
+                >
+                  Download .pem
+                </Button>
               </div>
-              <pre className="p-3 rounded-lg bg-base-950 text-base-100 font-mono text-[11px] overflow-x-auto">
-                {keypair.privateKeyPem}
-              </pre>
+              <div className="rounded-lg bg-base-950 p-3 text-base-100">
+                <SecretRevealRow
+                  value={keypair.privateKeyPem}
+                  maskedValue={'-----BEGIN PRIVATE KEY-----\n••••••••••••••••••••••••••••••••••••••••••••••••\n-----END PRIVATE KEY-----'}
+                  copyLabel="Copy PEM"
+                  copiedMessage="Private key PEM copied"
+                  multiline
+                  codeClassName="text-base-100 text-[11px]"
+                />
+              </div>
               <label className="flex items-center gap-2 text-xs font-medium text-base-700 dark:text-base-200 cursor-pointer">
                 <input
                   type="checkbox"

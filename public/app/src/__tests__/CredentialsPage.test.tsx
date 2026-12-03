@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { NotificationProvider } from '../context/NotificationContext';
@@ -132,6 +132,9 @@ describe('CredentialsPage (/dashboard/credentials)', () => {
     });
 
     expect(screen.getByText('dsc_live_••••••••8f21')).toBeInTheDocument();
+    const toggleBtns = screen.getAllByRole('button', { name: 'Reveal value' });
+    fireEvent.click(toggleBtns[0]);
+    expect(screen.getByText('dsc_live_abcd8f21')).toBeInTheDocument();
     expect(screen.getByText('Primary Runtime Key')).toBeInTheDocument();
     expect(screen.getByText('DemoBank')).toBeInTheDocument();
     expect(screen.getByText('dsc_plt_123456')).toBeInTheDocument();
