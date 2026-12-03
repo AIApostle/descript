@@ -4,7 +4,6 @@ import {
   Eye,
   KeyRound,
   Plus,
-  RefreshCw,
   RotateCcw,
   ShieldAlert,
   ShieldOff,
@@ -164,9 +163,6 @@ export const DeveloperApiKeysSection: React.FC<DeveloperApiKeysSectionProps> = (
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" icon={<RefreshCw className="h-3.5 w-3.5" />} onClick={() => void onRefresh()}>
-            Refresh
-          </Button>
           <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setCreateOpen(true)}>
             Create API key
           </Button>

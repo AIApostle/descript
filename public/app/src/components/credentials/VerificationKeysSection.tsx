@@ -1,21 +1,18 @@
 import React from 'react';
-import { AlertCircle, RefreshCw, ShieldCheck } from 'lucide-react';
+import { AlertCircle, ShieldCheck } from 'lucide-react';
 import type { IssuerInfo } from '../../types/agent';
 import { SecretRevealRow } from '../common/SecretControls';
-import { Button } from '../ui/Button';
 
 interface VerificationKeysSectionProps {
   issuer: IssuerInfo | null;
   loading: boolean;
   error: string;
-  onRefresh: () => Promise<void>;
 }
 
 export const VerificationKeysSection: React.FC<VerificationKeysSectionProps> = ({
   issuer,
   loading,
   error,
-  onRefresh,
 }) => (
   <section
     aria-labelledby="verification-keys-heading"
@@ -33,9 +30,6 @@ export const VerificationKeysSection: React.FC<VerificationKeysSectionProps> = (
           Use this public key in your application to check that a signature was issued by Descript.
         </p>
       </div>
-      <Button variant="outline" size="sm" icon={<RefreshCw className="h-3.5 w-3.5" />} onClick={() => void onRefresh()}>
-        Refresh
-      </Button>
     </div>
 
     <div className="p-6">

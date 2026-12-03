@@ -1,4 +1,4 @@
-import { Route, BrowserRouter as Router, Routes } from 'react-router-dom';
+import { Navigate, Route, BrowserRouter as Router, Routes } from 'react-router-dom';
 import { AuthGuard } from './components/auth/AuthGuard';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { AgentProvider } from './context/AgentContext';
@@ -84,7 +84,7 @@ function App() {
                   />
                   <Route
                     path="/platforms"
-                    element={<AuthGuard><ResourceDirectoryPage /></AuthGuard>}
+                    element={<AuthGuard><Navigate to="/dashboard/credentials?section=platforms" replace /></AuthGuard>}
                   />
                   <Route
                     path="/networks"

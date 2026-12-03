@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { AgentKeysSection } from '../components/credentials/AgentKeysSection';
 import { DeveloperApiKeysSection } from '../components/credentials/DeveloperApiKeysSection';
 import { PlatformCredentialsSection } from '../components/credentials/PlatformCredentialsSection';
@@ -10,10 +11,22 @@ import type { ApiKey, IssuerInfo, Platform } from '../types/agent';
 
 type CredentialsTab = 'all' | 'api-keys' | 'agent-keys' | 'platforms' | 'verification-keys';
 
+function getCredentialsTab(section: string | null): CredentialsTab {
+  switch (section) {
+    case 'api-keys':
+    case 'agent-keys':
+    case 'platforms':
+    case 'verification-keys':
+      return section;
+    default:
+      return 'all';
+  }
+}
+
 export default function CredentialsPage() {
   const { agents, isLoading: agentsLoading, error: agentsError, loadAgents } = useAgents();
-
-  const [activeTab, setActiveTab] = useState<CredentialsTab>('all');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = getCredentialsTab(searchParams.get('section'));
   const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
   const [apiKeysLoading, setApiKeysLoading] = useState(true);
   const [apiKeysError, setApiKeysError] = useState('');
@@ -104,7 +117,12 @@ export default function CredentialsPage() {
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => {
+                  const nextParams = new URLSearchParams(searchParams);
+                  if (tab.id === 'all') nextParams.delete('section');
+                  else nextParams.set('section', tab.id);
+                  setSearchParams(nextParams, { replace: true });
+                }}
                 className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
                   selected
                     ? 'bg-descript-50 text-descript-800 border border-descript-200 dark:bg-descript-950/60 dark:text-descript-200 dark:border-descript-800'
@@ -156,7 +174,6 @@ export default function CredentialsPage() {
               issuer={issuer}
               loading={issuerLoading}
               error={issuerError}
-              onRefresh={loadIssuer}
             />
           )}
         </div>

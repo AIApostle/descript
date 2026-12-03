@@ -5,7 +5,6 @@ import {
   ExternalLink,
   KeyRound,
   Plus,
-  RefreshCw,
   ShieldOff,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -175,9 +174,6 @@ export const AgentKeysSection: React.FC<AgentKeysSectionProps> = ({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" icon={<RefreshCw className="h-3.5 w-3.5" />} onClick={() => void onRefresh()}>
-            Refresh
-          </Button>
           <Button
             size="sm"
             disabled={agents.length === 0}

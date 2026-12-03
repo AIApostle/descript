@@ -4,21 +4,18 @@ import {
   AlertCircle,
   ArrowUpRight,
   Bot,
-  CheckCircle2,
   KeyRound,
   Plus,
-  RotateCcw,
   ShieldCheck,
 } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { CopyButton } from '../components/common/CopyButton';
-import { maskSecretValue, SecretRevealRow } from '../components/common/SecretControls';
 import { DashboardLayout } from '../components/layout/DashboardLayout';
 import { Button } from '../components/ui/Button';
 import { TextField } from '../components/ui/TextField';
 import { useAgents } from '../context/AgentContext';
 import { useNotification } from '../context/NotificationContext';
-import { agentService, apiKeyService, networkService, platformService } from '../services/agentService';
+import { agentService, apiKeyService, networkService } from '../services/agentService';
 import { api } from '../services/api';
 import type {
   AgentInboxItem,
@@ -26,19 +23,16 @@ import type {
   ApiKeyCreateResponse,
   AuditEvent,
   ByteNetwork,
-  Platform,
-  PlatformCredential,
 } from '../types/agent';
 import { formatRelativeTime } from '../utils/formatting';
 
-type ViewPath = '/platforms' | '/networks' | '/credentials' | '/activity' | '/inboxes';
+type ViewPath = '/networks' | '/credentials' | '/activity' | '/inboxes';
 
 const pageDetails: Record<ViewPath, { title: string; subtitle: string }> = {
-  '/platforms': { title: 'Platforms', subtitle: 'Relying applications that authenticate agents' },
   '/networks': { title: 'Networks', subtitle: 'Namespaces for agent identities and Residences' },
   '/credentials': { title: 'Credentials & Keys', subtitle: 'Developer API keys and agent public keys' },
   '/activity': { title: 'Authentication Activity', subtitle: 'Authentication-related agent audit events' },
-  '/inboxes': { title: 'Agent Inboxes', subtitle: 'Programmatic platform authentication requests delivered to agents' },
+  '/inboxes': { title: 'Inbox', subtitle: 'Platform authentication requests delivered to your agents' },
 };
 
 function NetworkDirectory() {
@@ -63,234 +57,6 @@ function NetworkDirectory() {
           <p>{network.description}</p>
         </div>
       ))}
-    </div>
-  );
-}
-
-function PlatformDirectory() {
-  const { showToast, showConfirm } = useNotification();
-  const [platforms, setPlatforms] = useState<Platform[]>([]);
-  const [name, setName] = useState('');
-  const [slug, setSlug] = useState('');
-  const [domain, setDomain] = useState('');
-  const [description, setDescription] = useState('');
-  const [audiences, setAudiences] = useState('');
-  const [scopes, setScopes] = useState(['challenges:create', 'challenges:verify']);
-  const [oneTimeCredential, setOneTimeCredential] = useState<PlatformCredential | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState('');
-
-  const loadPlatforms = useCallback(async () => {
-    try {
-      const loadedPlatforms = await platformService.list();
-      setPlatforms(loadedPlatforms);
-      setError('');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load platforms.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    platformService.list().then((loadedPlatforms) => {
-      if (!active) return;
-      setPlatforms(loadedPlatforms);
-      setError('');
-    }).catch((err: unknown) => {
-      if (active) setError(err instanceof Error ? err.message : 'Unable to load platforms.');
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
-    return () => { active = false; };
-  }, []);
-
-  const createPlatform = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setCreating(true);
-    setError('');
-    setOneTimeCredential(null);
-    try {
-      const result = await platformService.create({
-        name: name.trim(),
-        slug: slug.trim().toLowerCase(),
-        domain: domain.trim() || undefined,
-        description: description.trim() || undefined,
-        allowedAudiences: audiences.split(',').map((item) => item.trim()).filter(Boolean),
-        scopes,
-      });
-      setOneTimeCredential(result.credential);
-      setPlatforms((current) => [result.platform, ...current]);
-      setName('');
-      setSlug('');
-      setDomain('');
-      setDescription('');
-      setAudiences('');
-      showToast('Platform registered. Save its client secret now.', 'success');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to register this platform.');
-    } finally {
-      setCreating(false);
-    }
-  };
-
-  const rotateCredential = async (platform: Platform) => {
-    const confirmed = await showConfirm({
-      title: 'Rotate platform credential?',
-      message: `The current credential for ${platform.name} will stop working immediately.`,
-      confirmLabel: 'Rotate credential',
-      variant: 'danger',
-    });
-    if (!confirmed) return;
-    try {
-      const credential = await platformService.rotateCredential(platform.id);
-      setOneTimeCredential(credential);
-      await loadPlatforms();
-      showToast('Platform credential rotated. Save the new secret now.', 'success');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to rotate the platform credential.');
-    }
-  };
-
-  const revokeCredential = async (platform: Platform, credential: PlatformCredential) => {
-    const confirmed = await showConfirm({
-      title: 'Revoke platform credential?',
-      message: `Requests signed with this credential will be rejected.`,
-      confirmLabel: 'Revoke credential',
-      variant: 'danger',
-    });
-    if (!confirmed) return;
-    try {
-      await platformService.revokeCredential(platform.id, credential.id);
-      await loadPlatforms();
-      showToast('Platform credential revoked.', 'success');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to revoke this platform credential.');
-    }
-  };
-
-  const revokePlatform = async (platform: Platform) => {
-    const confirmed = await showConfirm({
-      title: 'Revoke platform?',
-      message: `${platform.name} will no longer be able to create or verify authentication requests.`,
-      confirmLabel: 'Revoke platform',
-      variant: 'danger',
-    });
-    if (!confirmed) return;
-    try {
-      await platformService.revoke(platform.id);
-      await loadPlatforms();
-      showToast('Platform revoked.', 'success');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to revoke this platform.');
-    }
-  };
-
-  const toggleScope = (scope: string) => {
-    setScopes((current) =>
-      current.includes(scope) ? current.filter((item) => item !== scope) : [...current, scope]
-    );
-  };
-
-  return (
-    <div className="resource-stack">
-      <section className="resource-panel">
-        <div className="resource-panel-heading">
-          <div><h2>Register a platform</h2><p>Platform credentials identify the relying service making each request.</p></div>
-          <ShieldCheck />
-        </div>
-        <form className="resource-platform-form" onSubmit={(event) => void createPlatform(event)}>
-          <TextField label="Platform name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Northstar Banking" required />
-          <TextField label="Unique slug" value={slug} onChange={(event) => setSlug(event.target.value)} placeholder="northstar-banking" required />
-          <TextField label="Domain (optional)" value={domain} onChange={(event) => setDomain(event.target.value)} placeholder="bank.example.com" />
-          <TextField label="Allowed audiences (optional)" value={audiences} onChange={(event) => setAudiences(event.target.value)} placeholder="northstar, bank.example.com" hint="Comma-separated. When blank, the platform slug and domain are accepted." />
-          <TextField label="Description (optional)" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Production relying service" />
-          <fieldset className="resource-platform-scopes">
-            <legend>Credential scopes</legend>
-            {['challenges:create', 'challenges:verify'].map((scope) => (
-              <label key={scope}>
-                <input type="checkbox" checked={scopes.includes(scope)} onChange={() => toggleScope(scope)} />
-                <span>{scope}</span>
-              </label>
-            ))}
-          </fieldset>
-          <div className="resource-platform-submit">
-            <p>The secret is displayed once. Store it in your server-side secret manager.</p>
-            <Button type="submit" loading={creating} disabled={!name.trim() || !slug.trim() || scopes.length === 0} icon={<Plus className="h-4 w-4" />}>
-              Register platform
-            </Button>
-          </div>
-        </form>
-        {error && <div role="alert" className="resource-error"><AlertCircle />{error}</div>}
-        {oneTimeCredential && (
-          <div className="one-time-secret">
-            <div><strong>Copy this platform secret now.</strong><span>Descript cannot show it again.</span></div>
-            <span className="resource-platform-client-id">Client ID: <code>{oneTimeCredential.clientId}</code></span>
-            {oneTimeCredential.clientSecret && (
-              <div className="col-span-2">
-                <SecretRevealRow
-                  value={oneTimeCredential.clientSecret}
-                  maskedValue={maskSecretValue(oneTimeCredential.clientSecret, 12, 4)}
-                  copyLabel="Copy secret"
-                  copiedMessage="Platform secret copied"
-                />
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-
-      <section className="resource-panel">
-        <div className="resource-panel-heading">
-          <div><h2>Registered platforms</h2><p>Manage platform credentials and allowed audiences.</p></div>
-        </div>
-        {loading ? <div className="resource-state">Loading platforms…</div> : platforms.length ? (
-          <div className="resource-platform-list">
-            {platforms.map((platform) => (
-              <article className="resource-platform-row" key={platform.id}>
-                <div className="resource-platform-details">
-                  <div className="resource-platform-title">
-                    <strong>{platform.name}</strong>
-                    <span className={`resource-status ${platform.status}`}>{platform.status}</span>
-                  </div>
-                  <code>{platform.slug}{platform.domain ? ` · ${platform.domain}` : ''}</code>
-                  <small>Audiences: {platform.allowedAudiences.join(', ') || 'platform slug and domain'}</small>
-                  {platform.description && <p>{platform.description}</p>}
-                </div>
-                <div className="resource-platform-credentials">
-                  {platform.credentials.map((credential) => (
-                    <div className="resource-platform-credential" key={credential.id}>
-                      <span className="space-y-1">
-                        <SecretRevealRow
-                          value={credential.secretPrefix}
-                          maskedValue={`${credential.secretPrefix.slice(0, 8)}••••••••`}
-                          copyLabel="Copy prefix"
-                          copiedMessage="Secret prefix copied"
-                        />
-                        <small>{credential.scopes.join(', ') || 'No scopes'} · {credential.status}</small>
-                      </span>
-                      {credential.status === 'active' && platform.status === 'active' && (
-                        <button type="button" className="key-revoke" onClick={() => void revokeCredential(platform, credential)}>Revoke</button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-                <div className="resource-platform-actions">
-                  {platform.status === 'active' && (
-                    <>
-                      <Button variant="outline" size="sm" icon={<RotateCcw className="h-3.5 w-3.5" />} onClick={() => void rotateCredential(platform)}>Rotate secret</Button>
-                      <button type="button" className="key-revoke" onClick={() => void revokePlatform(platform)}>Revoke platform</button>
-                    </>
-                  )}
-                  {platform.status === 'revoked' && <span className="resource-platform-revoked"><CheckCircle2 />Revoked</span>}
-                </div>
-              </article>
-            ))}
-          </div>
-        ) : !error ? <div className="resource-state">No platforms registered yet.</div> : null}
-      </section>
     </div>
   );
 }
@@ -387,6 +153,7 @@ function CredentialsDirectory() {
             {apiKeys.map((key) => (
               <div className="key-row" key={key.id}>
                 <KeyRound /><span><strong>{key.name}</strong><small>{key.keyPrefix}… · Created {formatRelativeTime(key.createdAt)}</small></span>
+                <CopyButton text={key.keyPrefix} label="Copy key prefix" />
                 <button type="button" className="key-revoke" onClick={() => void revokeKey(key)}>Revoke</button>
               </div>
             ))}
@@ -401,6 +168,7 @@ function CredentialsDirectory() {
             {credentials.map(({ agent, credential }) => (
               <div className="key-row" key={credential.id}>
                 <KeyRound /><span><strong>{credential.label || 'Agent key'}</strong><small>{agent.name}</small></span>
+                <CopyButton text={credential.publicKey} label="Copy public key" />
                 <div className="flex items-center gap-2">
                   <span className={`resource-status ${credential.status}`}>{credential.status}</span>
                 </div>
@@ -425,19 +193,6 @@ function InboxDirectory() {
     api.get<AgentInboxItem[]>(
       `/agents/${encodeURIComponent(targetAgentId)}/inbox?status=all&messageType=auth_challenge`
     ), []);
-
-  const loadInbox = useCallback(async () => {
-    if (!selectedAgentId) return;
-    try {
-      const nextRequests = await fetchInbox(selectedAgentId);
-      setRequests(nextRequests);
-      setError('');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load inbox data.');
-    } finally {
-      setLoading(false);
-    }
-  }, [fetchInbox, selectedAgentId]);
 
   useEffect(() => {
     if (!selectedAgentId) return;
@@ -473,11 +228,6 @@ function InboxDirectory() {
         >
           {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name} · {agent.byteNetwork}</option>)}
         </select>
-        <button type="button" className="resource-refresh" onClick={() => {
-          setLoading(true);
-          setError('');
-          void loadInbox();
-        }} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button>
       </div>
       <section className="resource-panel">
         <div className="inbox-tabs" role="tablist" aria-label="Inbox view">
@@ -540,7 +290,6 @@ function ActivityDirectory() {
 
 function ResourceDirectoryBody({ path }: { path: ViewPath }) {
   switch (path) {
-    case '/platforms': return <PlatformDirectory />;
     case '/networks': return <NetworkDirectory />;
     case '/credentials': return <CredentialsDirectory />;
     case '/activity': return <ActivityDirectory />;

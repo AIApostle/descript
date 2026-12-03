@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { NotificationProvider } from '../context/NotificationContext';
 import { ThemeProvider } from '../context/ThemeContext';
+import { platformService } from '../services/agentService';
 import CredentialsPage from '../pages/CredentialsPage';
 
 vi.mock('../context/AuthContext', () => ({
@@ -70,6 +71,30 @@ vi.mock('../services/agentService', async () => {
       revoke: vi.fn(),
     },
     platformService: {
+      create: vi.fn().mockResolvedValue({
+        platform: {
+          id: 'plt_1',
+          developerId: 'usr_1',
+          name: 'DemoBank',
+          slug: 'demobank',
+          domain: 'demobank.example',
+          allowedAudiences: ['demobank.example'],
+          status: 'active',
+          createdAt: '2026-12-03T10:00:00Z',
+          updatedAt: '2026-12-03T10:00:00Z',
+          credentials: [],
+        },
+        credential: {
+          id: 'pcred_2',
+          platformId: 'plt_1',
+          clientId: 'dsc_plt_new123',
+          clientSecret: 'dsc_secret_one_time_value',
+          secretPrefix: 'dsc_secret_',
+          scopes: ['challenges:create', 'challenges:verify'],
+          status: 'active',
+          createdAt: '2026-12-03T10:00:00Z',
+        },
+      }),
       list: vi.fn().mockResolvedValue([
         {
           id: 'plt_1',
@@ -153,5 +178,67 @@ describe('CredentialsPage (/dashboard/credentials)', () => {
     expect(
       screen.getByText('These permissions are saved with the key, but are not yet enforced by the API. They do not currently restrict what the key can access.')
     ).toBeInTheDocument();
+  });
+
+  it('opens platform registration from the unified section and exposes copy controls', async () => {
+    render(
+      <MemoryRouter initialEntries={['/dashboard/credentials?section=platforms']}>
+        <ThemeProvider>
+          <NotificationProvider>
+            <CredentialsPage />
+          </NotificationProvider>
+        </ThemeProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(screen.getByText('DemoBank')).toBeInTheDocument());
+    expect(screen.getByRole('tab', { name: /Platform Credentials/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByText('CI Worker Key')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy Client ID' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy Prefix' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Platform name' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Register platform' }));
+    expect(screen.getByRole('dialog', { name: 'Register a platform' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Platform name' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('shows a newly issued platform secret once with a reveal and copy action', async () => {
+    render(
+      <MemoryRouter initialEntries={['/dashboard/credentials?section=platforms']}>
+        <ThemeProvider>
+          <NotificationProvider>
+            <CredentialsPage />
+          </NotificationProvider>
+        </ThemeProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(screen.getByText('DemoBank')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Register platform' }));
+    const dialog = screen.getByRole('dialog', { name: 'Register a platform' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Platform name' }), {
+      target: { value: 'DemoBank' },
+    });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Unique slug' }), {
+      target: { value: 'demobank' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Register platform' }));
+
+    await waitFor(() => expect(screen.getByText('New secret for DemoBank')).toBeInTheDocument());
+    const secretPanel = screen
+      .getAllByRole('status')
+      .find((status) => status.textContent?.includes('New secret for DemoBank'));
+    if (!secretPanel) throw new Error('New platform secret panel was not found.');
+    fireEvent.click(within(secretPanel).getByRole('button', { name: 'Reveal value' }));
+    expect(screen.getByText('dsc_secret_one_time_value')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy Secret' })).toBeInTheDocument();
+    expect(platformService.create).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'DemoBank', slug: 'demobank' })
+    );
   });
 });

@@ -82,7 +82,7 @@ export default function Footer() {
                 <Link to="/networks" className="hover:text-base-900 dark:hover:text-white transition-colors">Networks</Link>
               </li>
               <li>
-                <Link to="/inboxes" className="hover:text-base-900 dark:hover:text-white transition-colors">Agent Inboxes</Link>
+                <Link to="/inboxes" className="hover:text-base-900 dark:hover:text-white transition-colors">Inbox</Link>
               </li>
               <li>
                 <Link to="/activity" className="hover:text-base-900 dark:hover:text-white transition-colors">Authentication Activity</Link>

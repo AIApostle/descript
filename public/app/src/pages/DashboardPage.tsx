@@ -66,28 +66,35 @@ export default function DashboardPage() {
             </div>
           ) : (
             <div className="divide-y divide-base-200 dark:divide-base-800">
-              {agents.slice(0, 6).map((agent) => (
-                <Link key={agent.id} to={`/agents/${agent.id}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-5 py-4 hover:bg-base-50 dark:hover:bg-base-800/60">
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-semibold text-base-900 dark:text-base-100">{agent.name}</div>
-                    <div className="mt-1 flex items-center gap-2 text-xs text-base-500 dark:text-base-400">
-                      <span>{agent.residence}@{agent.byteNetwork}</span>
-                      <CopyButton text={agent.id} label="" />
-                      <span className="truncate font-mono">{truncateMiddle(agent.id, 12)}</span>
+              {agents.slice(0, 6).map((agent) => {
+                const activeCredential = agent.credentials.find((credential) => credential.status === 'active');
+                return (
+                  <div key={agent.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-5 py-4 hover:bg-base-50 dark:hover:bg-base-800/60">
+                    <Link to={`/agents/${agent.id}`} className="min-w-0">
+                      <div className="truncate text-sm font-semibold text-base-900 dark:text-base-100">{agent.name}</div>
+                      <div className="mt-1 flex items-center gap-2 text-xs text-base-500 dark:text-base-400">
+                        <span>{agent.residence}@{agent.byteNetwork}</span>
+                        <span className="truncate font-mono">{truncateMiddle(agent.id, 12)}</span>
+                      </div>
+                    </Link>
+                    <div className="flex flex-col items-end gap-2 sm:flex-row sm:items-center">
+                      {activeCredential && (
+                        <CopyButton text={activeCredential.publicKey} label="Copy public key" />
+                      )}
+                      <div className="text-right">
+                        <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
+                          agent.status === 'active'
+                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                            : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                        }`}>
+                          {agent.status}
+                        </span>
+                        <div className="mt-1 text-[11px] text-base-400">{formatRelativeTime(agent.createdAt)}</div>
+                      </div>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
-                      agent.status === 'active'
-                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                        : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                    }`}>
-                      {agent.status}
-                    </span>
-                    <div className="mt-1 text-[11px] text-base-400">{formatRelativeTime(agent.createdAt)}</div>
-                  </div>
-                </Link>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>

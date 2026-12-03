@@ -3,12 +3,10 @@ import {
   AlertCircle,
   Globe,
   Plus,
-  RefreshCw,
   RotateCcw,
   ShieldAlert,
   ShieldOff,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import { useNotification } from '../../context/NotificationContext';
 import { platformService } from '../../services/agentService';
 import type { Platform, PlatformCredential } from '../../types/agent';
@@ -16,6 +14,8 @@ import { formatUtcDateTime } from '../../utils/formatting';
 import { CopyButton } from '../common/CopyButton';
 import { maskSecretValue, SecretRevealRow } from '../common/SecretControls';
 import { Button } from '../ui/Button';
+import { Modal } from '../ui/Modal';
+import { TextField } from '../ui/TextField';
 
 interface PlatformCredentialsSectionProps {
   platforms: Platform[];
@@ -32,10 +32,54 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
 }) => {
   const { showToast, showConfirm } = useNotification();
   const [rotatingPlatformId, setRotatingPlatformId] = useState<string | null>(null);
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState('');
+  const [platformName, setPlatformName] = useState('');
+  const [slug, setSlug] = useState('');
+  const [domain, setDomain] = useState('');
+  const [description, setDescription] = useState('');
+  const [audiences, setAudiences] = useState('');
+  const [selectedScopes, setSelectedScopes] = useState(['challenges:create', 'challenges:verify']);
   const [oneTimeSecret, setOneTimeSecret] = useState<{
     platformName: string;
     credential: PlatformCredential;
   } | null>(null);
+
+  const handleCreate = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setCreating(true);
+    setCreateError('');
+    try {
+      const result = await platformService.create({
+        name: platformName.trim(),
+        slug: slug.trim().toLowerCase(),
+        domain: domain.trim() || undefined,
+        description: description.trim() || undefined,
+        allowedAudiences: audiences.split(',').map((item) => item.trim()).filter(Boolean),
+        scopes: selectedScopes,
+      });
+      setOneTimeSecret({ platformName: result.platform.name, credential: result.credential });
+      setPlatformName('');
+      setSlug('');
+      setDomain('');
+      setDescription('');
+      setAudiences('');
+      setRegisterOpen(false);
+      await onRefresh();
+      showToast('Platform registered. Copy its secret now.', 'success');
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : 'Unable to register this platform.');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const toggleScope = (scope: string) => {
+    setSelectedScopes((current) =>
+      current.includes(scope) ? current.filter((item) => item !== scope) : [...current, scope]
+    );
+  };
 
   const handleRotate = async (platform: Platform, scopes?: string[]) => {
     const confirmed = await showConfirm({
@@ -77,6 +121,24 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
     }
   };
 
+  const handleRevokePlatform = async (platform: Platform) => {
+    const confirmed = await showConfirm({
+      title: 'Revoke platform?',
+      message: `${platform.name} will no longer be able to create or verify authentication requests.`,
+      confirmLabel: 'Revoke platform',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+
+    try {
+      await platformService.revoke(platform.id);
+      await onRefresh();
+      showToast('Platform revoked.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to revoke platform.', 'error');
+    }
+  };
+
   return (
     <section
       aria-labelledby="platform-credentials-heading"
@@ -94,18 +156,12 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
             Server-to-server `client_id` and `client_secret` credentials used by relying platforms to issue and verify challenges.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" icon={<RefreshCw className="h-3.5 w-3.5" />} onClick={() => void onRefresh()}>
-            Refresh
-          </Button>
-          <Link
-            to="/platforms"
-            className="inline-flex h-[34px] items-center gap-1.5 rounded-lg bg-descript-600 px-3 text-xs font-semibold text-white hover:bg-descript-500"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Manage Platforms
-          </Link>
-        </div>
+        <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => {
+          setCreateError('');
+          setRegisterOpen(true);
+        }}>
+          Register platform
+        </Button>
       </div>
 
       <div className="p-6 space-y-4">
@@ -170,13 +226,12 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
             <p className="text-xs text-base-500 dark:text-base-400 mt-1 mb-4">
               Register a relying platform to receive a `client_id` and `client_secret` for agent authentication.
             </p>
-            <Link
-              to="/platforms"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-descript-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-descript-500"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Register Platform
-            </Link>
+            <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => {
+              setCreateError('');
+              setRegisterOpen(true);
+            }}>
+              Register platform
+            </Button>
           </div>
         ) : (
           <div className="space-y-4">
@@ -210,15 +265,25 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
                     </p>
                   </div>
                   {platform.status === 'active' && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      loading={rotatingPlatformId === platform.id}
-                      icon={<RotateCcw className="h-3.5 w-3.5" />}
-                      onClick={() => void handleRotate(platform)}
-                    >
-                      Rotate Secret
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        loading={rotatingPlatformId === platform.id}
+                        icon={<RotateCcw className="h-3.5 w-3.5" />}
+                        onClick={() => void handleRotate(platform)}
+                      >
+                        Rotate Secret
+                      </Button>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        icon={<ShieldOff className="h-3.5 w-3.5" />}
+                        onClick={() => void handleRevokePlatform(platform)}
+                      >
+                        Revoke platform
+                      </Button>
+                    </div>
                   )}
                 </div>
 
@@ -283,6 +348,67 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
           </div>
         )}
       </div>
+
+      <Modal
+        isOpen={registerOpen}
+        onClose={() => setRegisterOpen(false)}
+        title="Register a platform"
+        size="lg"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setRegisterOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="credential-platform-registration"
+              loading={creating}
+              disabled={!platformName.trim() || !slug.trim() || selectedScopes.length === 0}
+              icon={<Plus className="h-4 w-4" />}
+            >
+              Register platform
+            </Button>
+          </>
+        }
+      >
+        <form id="credential-platform-registration" onSubmit={(event) => void handleCreate(event)} className="space-y-4">
+          <TextField label="Platform name" value={platformName} onChange={(event) => setPlatformName(event.target.value)} placeholder="Northstar Banking" required />
+          <TextField label="Unique slug" value={slug} onChange={(event) => setSlug(event.target.value)} placeholder="northstar-banking" required />
+          <TextField label="Domain (optional)" value={domain} onChange={(event) => setDomain(event.target.value)} placeholder="bank.example.com" />
+          <TextField
+            label="Allowed audiences (optional)"
+            value={audiences}
+            onChange={(event) => setAudiences(event.target.value)}
+            placeholder="northstar, bank.example.com"
+            hint="Comma-separated. When blank, the platform slug and domain are accepted."
+          />
+          <TextField label="Description (optional)" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Production relying service" />
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium text-base-700 dark:text-base-200">Platform permissions</legend>
+            {['challenges:create', 'challenges:verify'].map((scope) => (
+              <label key={scope} className="flex items-start gap-3 rounded-lg border border-base-200 dark:border-base-700 px-3 py-2.5 text-xs text-base-700 dark:text-base-200 cursor-pointer">
+                <input type="checkbox" checked={selectedScopes.includes(scope)} onChange={() => toggleScope(scope)} className="mt-0.5 accent-descript-600" />
+                <span>
+                  <span className="block font-mono font-medium">{scope}</span>
+                  <span className="mt-0.5 block text-base-500 dark:text-base-400">
+                    {scope === 'challenges:create'
+                      ? 'Create authentication requests for agents.'
+                      : 'Verify signed agent authentication proofs.'}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <p className="text-xs text-base-500 dark:text-base-400">
+            The client secret appears once after registration. Save it in your server-side secret manager.
+          </p>
+          {createError && (
+            <div role="alert" className="rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-xs text-red-700 dark:text-red-300">
+              {createError}
+            </div>
+          )}
+        </form>
+      </Modal>
     </section>
   );
 };
