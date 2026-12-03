@@ -130,6 +130,7 @@ async def create_platform(
         name=payload.name.strip(),
         slug=slug,
         domain=payload.domain.strip().lower() if payload.domain else None,
+        callback_url=payload.callbackUrl,
         description=payload.description.strip() if payload.description else None,
         allowed_audiences=[a.strip() for a in payload.allowedAudiences if a.strip()],
         status="active",
@@ -200,6 +201,8 @@ async def update_platform(
         platform.name = payload.name.strip()
     if payload.domain is not None:
         platform.domain = payload.domain.strip().lower() or None
+    if "callbackUrl" in payload.model_fields_set:
+        platform.callback_url = payload.callbackUrl
     if payload.description is not None:
         platform.description = payload.description.strip() or None
     if payload.allowedAudiences is not None:

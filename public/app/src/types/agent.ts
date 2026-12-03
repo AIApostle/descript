@@ -199,6 +199,7 @@ export interface Platform {
   name: string;
   slug: string;
   domain?: string | null;
+  callbackUrl?: string | null;
   description?: string | null;
   allowedAudiences: string[];
   status: PlatformStatus;
@@ -211,6 +212,7 @@ export interface PlatformCreateDTO {
   name: string;
   slug: string;
   domain?: string;
+  callbackUrl?: string;
   description?: string;
   allowedAudiences: string[];
   scopes: string[];

@@ -9,10 +9,35 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from httpx import ASGITransport, AsyncClient
+from pydantic import ValidationError
 
 from backend.config import normalize_database_url, reset_settings_cache
 from backend.database import init_db, reset_database_engine
 from backend.main import create_app
+from backend.schemas import PlatformCreateRequest
+
+
+def test_platform_callback_url_requires_https_except_local_development() -> None:
+    payload = PlatformCreateRequest(
+        name="Callback Test",
+        slug="callback-test",
+        callbackUrl="https://app.example.test/events",
+    )
+    assert payload.callbackUrl == "https://app.example.test/events"
+
+    local_payload = PlatformCreateRequest(
+        name="Local Callback",
+        slug="local-callback",
+        callbackUrl="http://localhost:3000/events",
+    )
+    assert local_payload.callbackUrl == "http://localhost:3000/events"
+
+    with pytest.raises(ValidationError, match="HTTPS URL"):
+        PlatformCreateRequest(
+            name="Insecure Callback",
+            slug="insecure-callback",
+            callbackUrl="http://app.example.test/events",
+        )
 
 
 def _make_ed25519_pair() -> tuple[Ed25519PrivateKey, str, str, str]:

@@ -1,21 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Plus } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AgentKeysSection } from '../components/credentials/AgentKeysSection';
-import { DeveloperApiKeysSection } from '../components/credentials/DeveloperApiKeysSection';
 import { PlatformCredentialsSection } from '../components/credentials/PlatformCredentialsSection';
 import { DashboardLayout } from '../components/layout/DashboardLayout';
 import { useAgents } from '../context/AgentContext';
-import { apiKeyService, platformService } from '../services/agentService';
-import type { ApiKey, Platform } from '../types/agent';
+import { platformService } from '../services/agentService';
+import type { Platform } from '../types/agent';
 
-type CredentialsTab = 'all' | 'api-keys' | 'agent-keys' | 'platforms';
+type CredentialsTab = 'all' | 'agent-keys' | 'apps';
 
 function getCredentialsTab(section: string | null): CredentialsTab {
   switch (section) {
-    case 'api-keys':
     case 'agent-keys':
-    case 'platforms':
       return section;
+    case 'apps':
+    case 'platforms':
+      return 'apps';
     default:
       return 'all';
   }
@@ -25,26 +26,10 @@ export default function CredentialsPage() {
   const { agents, isLoading: agentsLoading, error: agentsError, loadAgents } = useAgents();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = getCredentialsTab(searchParams.get('section'));
-  const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
-  const [apiKeysLoading, setApiKeysLoading] = useState(true);
-  const [apiKeysError, setApiKeysError] = useState('');
-
   const [platforms, setPlatforms] = useState<Platform[]>([]);
   const [platformsLoading, setPlatformsLoading] = useState(true);
   const [platformsError, setPlatformsError] = useState('');
-
-  const loadApiKeys = useCallback(async () => {
-    setApiKeysLoading(true);
-    try {
-      const data = await apiKeyService.list();
-      setApiKeys(data);
-      setApiKeysError('');
-    } catch (err) {
-      setApiKeysError(err instanceof Error ? err.message : 'Unable to load developer API keys.');
-    } finally {
-      setApiKeysLoading(false);
-    }
-  }, []);
+  const [registerAppOpen, setRegisterAppOpen] = useState(false);
 
   const loadPlatforms = useCallback(async () => {
     setPlatformsLoading(true);
@@ -60,25 +45,34 @@ export default function CredentialsPage() {
   }, []);
 
   useEffect(() => {
-    void Promise.all([loadApiKeys(), loadPlatforms()]);
-  }, [loadApiKeys, loadPlatforms]);
+    void loadPlatforms();
+  }, [loadPlatforms]);
 
   const totalAgentKeyCount = agents.reduce((sum, a) => sum + a.credentials.length, 0);
-  const activePlatformCredCount = platforms.reduce(
-    (sum, p) => sum + p.credentials.filter((c) => c.status === 'active').length,
-    0
-  );
   const tabs: Array<{ id: CredentialsTab; label: string; count?: number }> = [
-    { id: 'all', label: 'Overview' },
-    { id: 'api-keys', label: 'API keys', count: apiKeys.length },
+    { id: 'all', label: 'All' },
     { id: 'agent-keys', label: 'Agent keys', count: totalAgentKeyCount },
-    { id: 'platforms', label: 'Platforms', count: activePlatformCredCount },
+    { id: 'apps', label: 'Apps', count: platforms.length },
   ];
+
+  const agentAction = (
+    <Link to="/agents/new" className="inline-flex h-9 items-center gap-2 rounded-md bg-descript-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-descript-700 sm:text-sm">
+      <Plus className="h-4 w-4" />
+      <span>Register Agent</span>
+    </Link>
+  );
+  const appAction = (
+    <button type="button" onClick={() => setRegisterAppOpen(true)} className="inline-flex h-9 items-center gap-2 rounded-md bg-descript-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-descript-700 sm:text-sm">
+      <Plus className="h-4 w-4" />
+      <span>Register App</span>
+    </button>
+  );
 
   return (
     <DashboardLayout
-      title="Developer credentials"
-      subtitle="Manage API access and credentials for your agents and platforms."
+      title="Apps & Agents"
+      subtitle="Register app integrations and manage agent identity keys."
+      primaryAction={activeTab === 'apps' ? appAction : agentAction}
     >
       <div className="space-y-6">
         {/* Section Tabs */}
@@ -120,15 +114,6 @@ export default function CredentialsPage() {
 
         {/* Developer-managed credentials */}
         <div className="space-y-6">
-          {(activeTab === 'all' || activeTab === 'api-keys') && (
-            <DeveloperApiKeysSection
-              apiKeys={apiKeys}
-              loading={apiKeysLoading}
-              error={apiKeysError}
-              onRefresh={loadApiKeys}
-            />
-          )}
-
           {(activeTab === 'all' || activeTab === 'agent-keys') && (
             <AgentKeysSection
               agents={agents}
@@ -138,12 +123,15 @@ export default function CredentialsPage() {
             />
           )}
 
-          {(activeTab === 'all' || activeTab === 'platforms') && (
+          {(activeTab === 'all' || activeTab === 'apps') && (
             <PlatformCredentialsSection
               platforms={platforms}
               loading={platformsLoading}
               error={platformsError}
               onRefresh={loadPlatforms}
+              registerOpen={registerAppOpen}
+              onRegisterOpenChange={setRegisterAppOpen}
+              registerInHeader={activeTab === 'apps'}
             />
           )}
 

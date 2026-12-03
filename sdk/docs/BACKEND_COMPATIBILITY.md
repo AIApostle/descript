@@ -18,13 +18,15 @@ Availability is not a reservation. A concurrent registration may claim the Resid
 
 | SDK operation | Backend route | Behavior |
 |---|---|---|
-| `client.platforms.create(...)` | `POST /platforms` | Creates a developer-owned platform and returns its client secret once. |
+| `client.platforms.create(..., callback_url=...)` | `POST /platforms` | Registers an App, returns its client secret once, and optionally configures a signed event callback URL. |
 | `client.platforms.list()` / `get(platform_id)` / `update(...)` | `GET /platforms`, `GET /platforms/{platform_id}`, `PATCH /platforms/{platform_id}` | Manage platform metadata and audience settings. |
 | `client.platforms.rotate_secret(...)` | `POST /platforms/{platform_id}/credentials/rotate` | Rotates the platform credential; the new secret is returned once. |
 | `client.platforms.revoke_credential(...)` | `POST /platforms/{platform_id}/credentials/{credential_id}/revoke` | Revokes one credential. |
 | `client.platforms.revoke(...)` | `POST /platforms/{platform_id}/revoke` | Revokes the platform and all of its active credentials. |
 
 Platform and developer API-key management require a signed-in developer session token (`token=...` in the SDK). Scoped developer API keys cannot call these management routes. Platform client ID and secret authorize challenge creation and verification only. The SDK sends platform credentials only for those calls, using `X-Descript-Platform-Client-Id` and `X-Descript-Platform-Secret`. Never expose either secret to browser code.
+
+Apps may configure a callback URL. Descript posts `auth.request.created` after it creates an Inbox challenge and `auth.verification.completed` after a proof result. Events are best-effort with up to three short retries; callback failure does not change the authentication result. Requests include `X-Descript-Webhook-Event`, `X-Descript-Webhook-Id`, `X-Descript-Webhook-Timestamp`, `X-Descript-Webhook-Key-Id`, and `X-Descript-Webhook-Signature`. The signature is Ed25519 over `<timestamp>.<raw request body>`; use the public key from `GET /issuer` and reject stale timestamps/replayed event IDs. Callback URLs must use HTTPS, except loopback HTTP during local development.
 
 ## Developer API-key scopes
 

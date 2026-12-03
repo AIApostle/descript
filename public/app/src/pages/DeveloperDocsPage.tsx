@@ -3,7 +3,6 @@ import {
   ArrowUpRight,
   BookOpen,
   Braces,
-  ChevronLeft,
   ChevronRight,
   CircleHelp,
   Code2,
@@ -35,7 +34,7 @@ const sections: DocSection[] = [
   { id: 'authentication', label: 'Authentication model', icon: <ShieldCheck /> },
   { id: 'agents', label: 'Agents and Networks', icon: <Fingerprint /> },
   { id: 'credentials', label: 'Credentials and keys', icon: <KeyRound /> },
-  { id: 'platforms', label: 'Platform registration', icon: <LockKeyhole /> },
+  { id: 'platforms', label: 'App registration', icon: <LockKeyhole /> },
   { id: 'verification', label: 'Challenge verification', icon: <LockKeyhole /> },
   { id: 'inbox', label: 'Agent Inbox', icon: <Braces /> },
   { id: 'async', label: 'Async Python client', icon: <Code2 /> },
@@ -108,6 +107,7 @@ with Descript(
         name="DeployDesk",
         slug="deploydesk",
         domain="deploydesk.example",
+        callback_url="https://deploydesk.example/descript/events",
         allowed_audiences=["deploydesk.example"],
     )
 
@@ -154,7 +154,6 @@ function CodeBlock({ code, copyKey, language = 'python' }: { code: string; copyK
 
 function DocsContent() {
   const [activeSection, setActiveSection] = useState('quickstart');
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const { isDarkMode } = useTheme();
 
   useEffect(() => {
@@ -183,20 +182,10 @@ function DocsContent() {
   };
 
   return (
-    <div className={`docs-shell${isSidebarCollapsed ? ' docs-shell-collapsed' : ''}`}>
-      <aside className={`docs-sidebar${isSidebarCollapsed ? ' docs-sidebar-collapsed' : ''}`}>
+    <div className="docs-shell">
+      <aside className="docs-sidebar">
         <div className="docs-sidebar-heading">
           <div className="docs-sidebar-title">GUIDES</div>
-          <button
-            type="button"
-            className="docs-sidebar-toggle"
-            aria-label={isSidebarCollapsed ? 'Expand documentation navigation' : 'Collapse documentation navigation'}
-            aria-expanded={!isSidebarCollapsed}
-            aria-controls="docs-section-navigation"
-            onClick={() => setIsSidebarCollapsed((collapsed) => !collapsed)}
-          >
-            {isSidebarCollapsed ? <ChevronRight /> : <ChevronLeft />}
-          </button>
         </div>
         <nav id="docs-section-navigation" className="docs-sidebar-nav" aria-label="Documentation sections">
           {sections.map((section) => (
@@ -214,13 +203,11 @@ function DocsContent() {
             </button>
           ))}
         </nav>
-        {!isSidebarCollapsed && (
-          <div className="docs-sidebar-note">
-            <span><Command /></span>
-            <strong>SDK is in this repo</strong>
-            <p>Python package source: <code>sdk/src/descript</code></p>
-          </div>
-        )}
+        <div className="docs-sidebar-note">
+          <span><Command /></span>
+          <strong>SDK is in this repo</strong>
+          <p>Python package source: <code>sdk/src/descript</code></p>
+        </div>
       </aside>
 
       <article className="docs-article">
@@ -313,7 +300,7 @@ function DocsContent() {
             <div><strong>Agent Ed25519 keypair</strong><span>Agent runtime</span><span>Private key remains with agent</span></div>
             <div><strong>Platform client ID and secret</strong><span>Platform backend</span><span>Challenge creation and verification only</span></div>
           </div>
-          <p>Developer session tokens manage platforms and developer API keys. Scoped API keys access agent endpoints and Bytecript verification: <code>agents:read</code> reads agent data, <code>agents:write</code> creates or changes agents and their public keys, and <code>verify</code> authorizes Bytecript verification. API keys cannot manage platforms or other API keys; use a signed-in developer session. New API keys default to read-only. Never put secrets in browser code.</p>
+          <p>A developer API key is for scripts that call Descript's agent API. It is not an App credential: Apps use their own client ID and secret to create challenges and submit verification. Developer API keys support scoped agent access and Bytecript verification; use a signed-in session to manage Apps or API keys. New developer keys default to read-only. Never put secrets in browser code.</p>
         </section>
 
         <section id="agents" className="docs-section">
@@ -350,7 +337,7 @@ function DocsContent() {
         </section>
 
         <section id="platforms" className="docs-section">
-          <div className="docs-section-heading"><span>06</span><h2>Platform registration</h2></div>
+          <div className="docs-section-heading"><span>06</span><h2>App registration</h2></div>
           <p className="docs-lead">Register each integrating service once, then use its server-side credential to create and verify agent authentication requests.</p>
           <CodeBlock code={platformSnippet} copyKey="platforms" />
           <div className="docs-api-list">
@@ -360,7 +347,8 @@ function DocsContent() {
             <div><code>client.platforms.revoke_credential(platform_id, credential_id)</code><span>Revoke one platform credential.</span></div>
             <div><code>client.platforms.revoke(platform_id)</code><span>Disable a platform and its ability to authenticate requests.</span></div>
           </div>
-          <div className="docs-callout docs-callout-warning"><LockKeyhole /><p><strong>Keep platform secrets server-side.</strong> Descript returns a client secret only when it is created or rotated. Store it in a secret manager, restrict its scopes and allowed audiences, and never expose it to browser clients.</p></div>
+          <div className="docs-callout docs-callout-info"><Braces /><p><strong>App callbacks.</strong> Set <code>callback_url</code> at registration to receive <code>auth.request.created</code> and <code>auth.verification.completed</code>. Descript signs the raw event body with its Ed25519 issuer key; verify it with the public key from <code>GET /issuer</code> and deduplicate event IDs.</p></div>
+          <div className="docs-callout docs-callout-warning"><LockKeyhole /><p><strong>Keep App secrets server-side.</strong> Descript returns a client secret only when it is created or rotated. Store it in a secret manager, restrict its scopes and allowed audiences, and never expose it to browser clients.</p></div>
         </section>
 
         <section id="verification" className="docs-section">

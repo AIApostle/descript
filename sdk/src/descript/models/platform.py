@@ -18,6 +18,7 @@ class Platform(BaseModel):
     name: str
     slug: str
     domain: str | None = None
+    callbackUrl: str | None = None
     description: str | None = None
     allowedAudiences: list[str] = Field(default_factory=list)
     status: PlatformStatus = "active"

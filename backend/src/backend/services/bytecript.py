@@ -208,6 +208,7 @@ def serialize_platform(platform: Platform) -> PlatformOut:
         name=platform.name,
         slug=platform.slug,
         domain=platform.domain,
+        callbackUrl=platform.callback_url,
         description=platform.description,
         allowedAudiences=platform.allowed_audiences or [],
         status=platform.status,  # type: ignore[arg-type]

@@ -208,7 +208,7 @@ export const platformService = {
 
   update(
     platformId: string,
-    payload: { name?: string; domain?: string; description?: string; allowedAudiences?: string[]; status?: Platform['status'] }
+    payload: { name?: string; domain?: string; callbackUrl?: string | null; description?: string; allowedAudiences?: string[]; status?: Platform['status'] }
   ): Promise<Platform> {
     return api.patch<Platform>(`/platforms/${encodeURIComponent(platformId)}`, payload);
   },

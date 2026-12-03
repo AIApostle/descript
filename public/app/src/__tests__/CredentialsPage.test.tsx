@@ -75,6 +75,7 @@ vi.mock('../services/agentService', async () => {
       revoke: vi.fn(),
     },
     platformService: {
+      update: vi.fn().mockResolvedValue({}),
       create: vi.fn().mockResolvedValue({
         platform: {
           id: 'plt_1',
@@ -152,11 +153,11 @@ describe('CredentialsPage (/dashboard/credentials)', () => {
     );
 
     const collapseButton = screen.getByRole('button', { name: 'Collapse sidebar' });
-    expect(collapseButton).toHaveTextContent('<');
+    expect(collapseButton.querySelector('svg')).toBeInTheDocument();
     fireEvent.click(collapseButton);
 
     const expandButton = screen.getByRole('button', { name: 'Expand sidebar' });
-    expect(expandButton).toHaveTextContent('>');
+    expect(expandButton.querySelector('svg')).toBeInTheDocument();
     expect(window.localStorage.getItem('descript:dashboard-sidebar-collapsed')).toBe('true');
     fireEvent.click(expandButton);
     expect(window.localStorage.getItem('descript:dashboard-sidebar-collapsed')).toBe('false');
@@ -173,40 +174,24 @@ describe('CredentialsPage (/dashboard/credentials)', () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByRole('heading', { name: 'Developer credentials', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Apps & Agents', level: 1 })).toBeInTheDocument();
     expect(
-      screen.getByText('Manage API access and credentials for your agents and platforms.')
+      screen.getByText('Register app integrations and manage agent identity keys.')
     ).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getByText('CI Worker Key')).toBeInTheDocument();
+      expect(screen.getByText('Primary Runtime Key')).toBeInTheDocument();
     });
-
-    expect(screen.getByText('dsc_live_••••••••8f21')).toBeInTheDocument();
-    const toggleBtns = screen.getAllByRole('button', { name: 'Reveal value' });
-    fireEvent.click(toggleBtns[0]);
-    expect(screen.getByText('dsc_live_abcd8f21')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Hide value' })).toBeInTheDocument();
-    expect(screen.queryByText('Hide')).not.toBeInTheDocument();
-    expect(screen.getByText('Primary Runtime Key')).toBeInTheDocument();
+    expect(screen.queryByText('CI Worker Key')).not.toBeInTheDocument();
     expect(screen.getByText('DemoBank')).toBeInTheDocument();
-    expect(screen.getByText('dsc_plt_123456')).toBeInTheDocument();
+    expect(screen.getByText('App ID: plt_1')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Register Agent' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Register App' })).toBeInTheDocument();
     expect(screen.queryByText('Descript Identity Authority')).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /Verification Key/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Bytecript/)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create API key' }));
-    expect(screen.getByText('Read agent profiles and registered public keys.')).toBeInTheDocument();
-    expect(screen.getByText('Create agents and update their profiles or keys.')).toBeInTheDocument();
-    expect(screen.getByText('Verify signed agent identity data.')).toBeInTheDocument();
-    expect(
-      screen.getByText('These scopes limit what this key can access. Choose only the permissions this integration needs.')
-    ).toBeInTheDocument();
-    const scopeCheckboxes = screen.getAllByRole('checkbox');
-    expect(scopeCheckboxes[0]).toBeChecked();
-    expect(scopeCheckboxes[1]).not.toBeChecked();
-    expect(scopeCheckboxes[2]).not.toBeChecked();
-    expect(screen.queryByText(/not yet enforced/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /API keys/ })).not.toBeInTheDocument();
   });
 
   it('opens platform registration from the unified section and exposes copy controls', async () => {
@@ -221,19 +206,46 @@ describe('CredentialsPage (/dashboard/credentials)', () => {
     );
 
     await waitFor(() => expect(screen.getByText('DemoBank')).toBeInTheDocument());
-    expect(screen.getByRole('tab', { name: /Platforms/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.queryByText('CI Worker Key')).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Apps/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByText('Primary Runtime Key')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Register App' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copy Client ID' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copy Prefix' })).toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: 'Platform name' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'App name' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Register platform' }));
-    expect(screen.getByRole('dialog', { name: 'Register a platform' })).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Platform name' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Register App' }));
+    expect(screen.getByRole('dialog', { name: 'Register an App' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'App name' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('lets an App callback endpoint be added after registration', async () => {
+    render(
+      <MemoryRouter initialEntries={['/dashboard/credentials?section=apps']}>
+        <ThemeProvider>
+          <NotificationProvider>
+            <CredentialsPage />
+          </NotificationProvider>
+        </ThemeProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(screen.getByText('DemoBank')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Add callback' }));
+    const dialog = screen.getByRole('dialog', { name: 'Add App callback' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Callback URL' }), {
+      target: { value: 'https://demobank.example/descript/events' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save callback' }));
+
+    await waitFor(() => {
+      expect(platformService.update).toHaveBeenCalledWith('plt_1', {
+        callbackUrl: 'https://demobank.example/descript/events',
+      });
+    });
   });
 
   it('shows a newly issued platform secret once with a reveal and copy action', async () => {
@@ -248,26 +260,33 @@ describe('CredentialsPage (/dashboard/credentials)', () => {
     );
 
     await waitFor(() => expect(screen.getByText('DemoBank')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'Register platform' }));
-    const dialog = screen.getByRole('dialog', { name: 'Register a platform' });
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Platform name' }), {
+    fireEvent.click(screen.getByRole('button', { name: 'Register App' }));
+    const dialog = screen.getByRole('dialog', { name: 'Register an App' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'App name' }), {
       target: { value: 'DemoBank' },
     });
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Unique slug' }), {
       target: { value: 'demobank' },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Register platform' }));
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Callback URL (optional)' }), {
+      target: { value: 'https://demobank.example/descript/events' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Register App' }));
 
-    await waitFor(() => expect(screen.getByText('New secret for DemoBank')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('New app credentials for DemoBank')).toBeInTheDocument());
     const secretPanel = screen
       .getAllByRole('status')
-      .find((status) => status.textContent?.includes('New secret for DemoBank'));
-    if (!secretPanel) throw new Error('New platform secret panel was not found.');
+      .find((status) => status.textContent?.includes('New app credentials for DemoBank'));
+    if (!secretPanel) throw new Error('New App credentials panel was not found.');
     fireEvent.click(within(secretPanel).getByRole('button', { name: 'Reveal value' }));
     expect(screen.getByText('dsc_secret_one_time_value')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copy Secret' })).toBeInTheDocument();
     expect(platformService.create).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'DemoBank', slug: 'demobank' })
+      expect.objectContaining({
+        name: 'DemoBank',
+        slug: 'demobank',
+        callbackUrl: 'https://demobank.example/descript/events',
+      })
     );
   });
 });

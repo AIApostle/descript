@@ -24,6 +24,7 @@ def test_platforms_backend_dependency_and_credentials_and_inbox(deterministic_ke
                 "name": body["name"],
                 "slug": body["slug"],
                 "domain": body.get("domain"),
+                "callbackUrl": body.get("callbackUrl"),
                 "description": body.get("description"),
                 "allowedAudiences": body.get("allowedAudiences", []),
                 "status": "active",
@@ -184,9 +185,11 @@ def test_platforms_backend_dependency_and_credentials_and_inbox(deterministic_ke
         platform, platform_credential = client.platforms.create(
             name="DemoBank",
             slug="demobank",
+            callback_url="https://demobank.example/events",
             allowed_audiences=["demobank.example.com"],
         )
         assert platform.id == "plt_1"
+        assert platform.callbackUrl == "https://demobank.example/events"
         assert platform_credential.clientSecret == "dsc_sec_one_time_secret"
         assert "dsc_sec_one_time_secret" not in repr(platform_credential)
         assert client.platforms.list() == []

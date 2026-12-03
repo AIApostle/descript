@@ -5,7 +5,7 @@ import json
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, status
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -22,6 +22,7 @@ from ..schemas import (
     AuthenticationVerifyResultOut,
 )
 from ..services.residences import parse_agent_address
+from ..services.webhooks import deliver_webhook
 
 router = APIRouter(prefix="/authentication", tags=["Authentication Protocol (v2)"])
 
@@ -128,6 +129,7 @@ def _match_active_credential(agent: Agent, message: bytes, signature: str, now: 
 )
 async def create_authentication_request(
     payload: AuthenticationRequestCreate,
+    background_tasks: BackgroundTasks,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     platform_actor: PlatformActor = Depends(require_platform_scope("challenges:create")),
     db: AsyncSession = Depends(get_db),
@@ -207,6 +209,9 @@ async def create_authentication_request(
     )
     db.add(challenge)
     await db.flush()
+    callback_url = platform.callback_url
+    app_id = platform.id
+    app_name = platform.name
 
     inbox_payload = {
         "challengeId": challenge.id,
@@ -257,6 +262,25 @@ async def create_authentication_request(
 
     await db.commit()
     await db.refresh(challenge)
+
+    if callback_url:
+        background_tasks.add_task(
+            deliver_webhook,
+            callback_url,
+            "auth.request.created",
+            {
+                "requestId": request_id,
+                "challengeId": challenge.id,
+                "agentId": agent.id,
+                "appId": app_id,
+                "appName": app_name,
+                "audience": audience,
+                "purpose": payload.purpose,
+                "issuedAt": _iso_utc_z(challenge.created_at),
+                "expiresAt": _iso_utc_z(challenge.expires_at),
+                "protocolVersion": challenge.protocol_version,
+            },
+        )
 
     return AuthenticationRequestOut(
         challengeId=challenge.id,
@@ -320,12 +344,14 @@ async def get_authentication_request(
 )
 async def verify_authentication_proof(
     payload: AuthenticationVerifyRequest,
+    background_tasks: BackgroundTasks,
     platform_actor: PlatformActor = Depends(require_platform_scope("challenges:verify")),
     db: AsyncSession = Depends(get_db),
 ) -> AuthenticationVerifyResultOut:
     """Verify a signed descript-auth-v2 proof and atomically consume the single-use challenge."""
     now = datetime.now(UTC)
     platform = platform_actor.platform
+    callback_url = platform.callback_url
 
     if not payload.challengeId and not payload.requestId:
         raise HTTPException(
@@ -356,7 +382,7 @@ async def verify_authentication_proof(
     challenge_audience = challenge.audience if challenge else payload.audience
 
     def _fail(code: str, reason: str) -> AuthenticationVerifyResultOut:
-        return AuthenticationVerifyResultOut(
+        result = AuthenticationVerifyResultOut(
             authenticated=False,
             verified=False,
             agentId=payload.agentId,
@@ -371,6 +397,14 @@ async def verify_authentication_proof(
             reason=reason,
             verifiedAt=now,
         )
+        if challenge is not None and callback_url:
+            background_tasks.add_task(
+                deliver_webhook,
+                callback_url,
+                "auth.verification.completed",
+                result.model_dump(mode="json", by_alias=True),
+            )
+        return result
 
     if challenge is None:
         return _fail("CHALLENGE_NOT_FOUND", "Challenge not found for this platform")
@@ -467,7 +501,7 @@ async def verify_authentication_proof(
     )
     await db.commit()
 
-    return AuthenticationVerifyResultOut(
+    result = AuthenticationVerifyResultOut(
         authenticated=True,
         verified=True,
         agentId=agent_id_val,
@@ -482,3 +516,11 @@ async def verify_authentication_proof(
         status=agent_status,
         verifiedAt=now,
     )
+    if callback_url:
+        background_tasks.add_task(
+            deliver_webhook,
+            callback_url,
+            "auth.verification.completed",
+            result.model_dump(mode="json", by_alias=True),
+        )
+    return result

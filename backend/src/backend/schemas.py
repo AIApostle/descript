@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -360,6 +361,33 @@ def _validate_auth_binding(value: str) -> str:
     return cleaned
 
 
+def _validate_callback_url(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    parsed = urlsplit(cleaned)
+    try:
+        parsed.port
+    except ValueError as exc:
+        raise ValueError("Callback URL must contain a valid port") from exc
+    host = (parsed.hostname or "").lower()
+    is_local_http = parsed.scheme == "http" and host in {"localhost", "127.0.0.1", "::1"}
+    if (
+        len(cleaned) > 2048
+        or parsed.scheme not in {"https", "http"}
+        or (parsed.scheme != "https" and not is_local_http)
+        or not host
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.fragment
+        or any(ord(char) < 32 or ord(char) == 127 for char in cleaned)
+    ):
+        raise ValueError("Callback URL must be an HTTPS URL (HTTP is allowed only for localhost development)")
+    return cleaned.rstrip("/")
+
+
 class ResidenceAvailabilityOut(BaseModel):
     network: str
     residence: str
@@ -373,6 +401,7 @@ class PlatformCreateRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=128)
     slug: str = Field(..., min_length=2, max_length=64)
     domain: str | None = Field(default=None, max_length=128)
+    callbackUrl: str | None = Field(default=None, max_length=2048)
     description: str | None = Field(default=None, max_length=512)
     allowedAudiences: list[str] = Field(default_factory=list)
     scopes: list[str] = Field(default_factory=lambda: ["challenges:create", "challenges:verify"])
@@ -387,10 +416,16 @@ class PlatformCreateRequest(BaseModel):
     def validate_audiences(cls, value: list[str]) -> list[str]:
         return list(dict.fromkeys(_validate_auth_binding(audience) for audience in value))
 
+    @field_validator("callbackUrl")
+    @classmethod
+    def validate_callback(cls, value: str | None) -> str | None:
+        return _validate_callback_url(value)
+
 
 class PlatformUpdateRequest(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=128)
     domain: str | None = Field(default=None, max_length=128)
+    callbackUrl: str | None = Field(default=None, max_length=2048)
     description: str | None = Field(default=None, max_length=512)
     allowedAudiences: list[str] | None = None
     status: PlatformStatus | None = None
@@ -401,6 +436,11 @@ class PlatformUpdateRequest(BaseModel):
         if value is None:
             return None
         return list(dict.fromkeys(_validate_auth_binding(audience) for audience in value))
+
+    @field_validator("callbackUrl")
+    @classmethod
+    def validate_callback(cls, value: str | None) -> str | None:
+        return _validate_callback_url(value)
 
 
 class PlatformCredentialOut(BaseModel):
@@ -426,6 +466,7 @@ class PlatformOut(BaseModel):
     name: str
     slug: str
     domain: str | None = None
+    callbackUrl: str | None = None
     description: str | None = None
     allowedAudiences: list[str] = Field(default_factory=list)
     status: PlatformStatus

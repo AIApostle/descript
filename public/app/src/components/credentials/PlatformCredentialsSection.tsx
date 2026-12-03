@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useNotification } from '../../context/NotificationContext';
 import { platformService } from '../../services/agentService';
+import { RENDER_ORIGIN } from '../../services/api';
 import type { Platform, PlatformCredential } from '../../types/agent';
 import { formatUtcDateTime } from '../../utils/formatting';
 import { CopyButton } from '../common/CopyButton';
@@ -22,6 +23,9 @@ interface PlatformCredentialsSectionProps {
   loading: boolean;
   error: string;
   onRefresh: () => Promise<void>;
+  registerOpen: boolean;
+  onRegisterOpenChange: (open: boolean) => void;
+  registerInHeader?: boolean;
 }
 
 export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProps> = ({
@@ -29,20 +33,27 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
   loading,
   error,
   onRefresh,
+  registerOpen,
+  onRegisterOpenChange,
+  registerInHeader = false,
 }) => {
   const { showToast, showConfirm } = useNotification();
   const [rotatingPlatformId, setRotatingPlatformId] = useState<string | null>(null);
-  const [registerOpen, setRegisterOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [updatingCallback, setUpdatingCallback] = useState(false);
+  const [callbackEditTarget, setCallbackEditTarget] = useState<Platform | null>(null);
+  const [callbackDraft, setCallbackDraft] = useState('');
   const [createError, setCreateError] = useState('');
   const [platformName, setPlatformName] = useState('');
   const [slug, setSlug] = useState('');
   const [domain, setDomain] = useState('');
+  const [callbackUrl, setCallbackUrl] = useState('');
   const [description, setDescription] = useState('');
   const [audiences, setAudiences] = useState('');
   const [selectedScopes, setSelectedScopes] = useState(['challenges:create', 'challenges:verify']);
   const [oneTimeSecret, setOneTimeSecret] = useState<{
     platformName: string;
+    platformId: string;
     credential: PlatformCredential;
   } | null>(null);
 
@@ -55,21 +66,23 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
         name: platformName.trim(),
         slug: slug.trim().toLowerCase(),
         domain: domain.trim() || undefined,
+        callbackUrl: callbackUrl.trim() || undefined,
         description: description.trim() || undefined,
         allowedAudiences: audiences.split(',').map((item) => item.trim()).filter(Boolean),
         scopes: selectedScopes,
       });
-      setOneTimeSecret({ platformName: result.platform.name, credential: result.credential });
+      setOneTimeSecret({ platformName: result.platform.name, platformId: result.platform.id, credential: result.credential });
       setPlatformName('');
       setSlug('');
       setDomain('');
+      setCallbackUrl('');
       setDescription('');
       setAudiences('');
-      setRegisterOpen(false);
+      onRegisterOpenChange(false);
       await onRefresh();
-      showToast('Platform registered. Copy its secret now.', 'success');
+      showToast('App registered. Copy its secret now.', 'success');
     } catch (err) {
-      setCreateError(err instanceof Error ? err.message : 'Unable to register this platform.');
+      setCreateError(err instanceof Error ? err.message : 'Unable to register this App.');
     } finally {
       setCreating(false);
     }
@@ -83,8 +96,8 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
 
   const handleRotate = async (platform: Platform, scopes?: string[]) => {
     const confirmed = await showConfirm({
-      title: `Rotate credential for ${platform.name}?`,
-      message: 'Existing active credentials for this platform will be deactivated and a new secret will be issued once.',
+      title: `Rotate credentials for ${platform.name}?`,
+      message: 'Existing active credentials for this App will be deactivated and a new secret will be issued once.',
       confirmLabel: 'Rotate secret',
       variant: 'danger',
     });
@@ -93,11 +106,11 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
     setRotatingPlatformId(platform.id);
     try {
       const cred = await platformService.rotateCredential(platform.id, scopes);
-      setOneTimeSecret({ platformName: platform.name, credential: cred });
+      setOneTimeSecret({ platformName: platform.name, platformId: platform.id, credential: cred });
       await onRefresh();
-      showToast('Platform credential rotated. Copy the new secret now.', 'success');
+      showToast('App credential rotated. Copy the new secret now.', 'success');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to rotate platform credential.', 'error');
+      showToast(err instanceof Error ? err.message : 'Unable to rotate app credential.', 'error');
     } finally {
       setRotatingPlatformId(null);
     }
@@ -105,7 +118,7 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
 
   const handleRevokeCredential = async (platform: Platform, credential: PlatformCredential) => {
     const confirmed = await showConfirm({
-      title: 'Revoke platform credential?',
+      title: 'Revoke app credential?',
       message: `Client ID ${credential.clientId} for ${platform.name} will stop working immediately.`,
       confirmLabel: 'Revoke credential',
       variant: 'danger',
@@ -115,17 +128,17 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
     try {
       await platformService.revokeCredential(platform.id, credential.id);
       await onRefresh();
-      showToast('Platform credential revoked.', 'success');
+      showToast('App credential revoked.', 'success');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to revoke platform credential.', 'error');
+      showToast(err instanceof Error ? err.message : 'Unable to revoke app credential.', 'error');
     }
   };
 
   const handleRevokePlatform = async (platform: Platform) => {
     const confirmed = await showConfirm({
-      title: 'Revoke platform?',
+      title: 'Revoke app?',
       message: `${platform.name} will no longer be able to create or verify authentication requests.`,
-      confirmLabel: 'Revoke platform',
+      confirmLabel: 'Revoke App',
       variant: 'danger',
     });
     if (!confirmed) return;
@@ -133,35 +146,61 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
     try {
       await platformService.revoke(platform.id);
       await onRefresh();
-      showToast('Platform revoked.', 'success');
+      showToast('App revoked.', 'success');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to revoke platform.', 'error');
+      showToast(err instanceof Error ? err.message : 'Unable to revoke app.', 'error');
+    }
+  };
+
+  const handleUpdateCallback = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!callbackEditTarget) return;
+    setUpdatingCallback(true);
+    try {
+      await platformService.update(callbackEditTarget.id, { callbackUrl: callbackDraft.trim() || null });
+      await onRefresh();
+      setCallbackEditTarget(null);
+      showToast('App callback URL updated.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to update the callback URL.', 'error');
+    } finally {
+      setUpdatingCallback(false);
     }
   };
 
   return (
     <section
-      aria-labelledby="platform-credentials-heading"
+      aria-labelledby="app-credentials-heading"
       className="rounded-xl border border-base-200 bg-white dark:border-base-800 dark:bg-base-900 overflow-hidden"
     >
       <div className="px-6 py-5 border-b border-base-200 dark:border-base-800 flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <Globe className="h-4 w-4 text-descript-600 dark:text-descript-400" />
-            <h2 id="platform-credentials-heading" className="text-base font-semibold text-base-950 dark:text-white">
-              Platforms
+          <h2 id="app-credentials-heading" className="text-base font-semibold text-base-950 dark:text-white">
+              Apps
             </h2>
           </div>
           <p className="text-xs text-base-500 dark:text-base-400 mt-1">
-            Server credentials let a registered platform request agent authentication and verify challenge responses.
+            Each registered app gets credentials to request agent authentication and verify signed responses.
           </p>
         </div>
-        <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => {
-          setCreateError('');
-          setRegisterOpen(true);
-        }}>
-          Register platform
-        </Button>
+        {!registerInHeader && (
+          <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => {
+            setCreateError('');
+            onRegisterOpenChange(true);
+          }}>
+            Register App
+          </Button>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-base-200 bg-base-50/60 px-6 py-3 text-xs dark:border-base-800 dark:bg-base-950/40">
+        <div className="min-w-0">
+          <span className="font-medium text-base-700 dark:text-base-200">Descript API</span>
+          <code className="ml-2 break-all text-base-500 dark:text-base-400">{RENDER_ORIGIN}/api/v1</code>
+        </div>
+        <CopyButton text={`${RENDER_ORIGIN}/api/v1`} label="Copy API URL" />
       </div>
 
       <div className="p-6 space-y-4">
@@ -175,10 +214,10 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
                 <ShieldAlert className="h-4 w-4 text-amber-700 dark:text-amber-300 mt-0.5 shrink-0" />
                 <div>
                   <p className="text-sm font-semibold text-amber-950 dark:text-amber-100">
-                    New secret for {oneTimeSecret.platformName}
+                    New app credentials for {oneTimeSecret.platformName}
                   </p>
                   <p className="text-xs text-amber-800 dark:text-amber-200/90 mt-0.5">
-                    Store both Client ID and Client Secret in your backend secret manager. The secret cannot be retrieved later.
+                    Save the App ID, Client ID, and Client Secret in your backend. The secret cannot be retrieved later.
                   </p>
                 </div>
               </div>
@@ -187,6 +226,10 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
               </Button>
             </div>
             <div className="space-y-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 dark:border-amber-800 bg-white dark:bg-base-950 px-3 py-2">
+                <span className="font-mono text-base-900 dark:text-base-100">App ID: {oneTimeSecret.platformId}</span>
+                <CopyButton text={oneTimeSecret.platformId} label="Copy App ID" />
+              </div>
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 dark:border-amber-800 bg-white dark:bg-base-950 px-3 py-2">
                 <span className="font-mono text-base-900 dark:text-base-100">
                   Client ID: {oneTimeSecret.credential.clientId}
@@ -199,7 +242,7 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
                     value={oneTimeSecret.credential.clientSecret}
                     maskedValue={maskSecretValue(oneTimeSecret.credential.clientSecret, 12, 4)}
                     copyLabel="Copy Secret"
-                    copiedMessage="Platform client secret copied"
+                    copiedMessage="App client secret copied"
                     codeClassName="bg-transparent dark:bg-transparent px-0 py-0 text-xs"
                   />
                 </div>
@@ -217,21 +260,23 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
 
         {loading && platforms.length === 0 ? (
           <div className="py-10 text-center text-sm text-base-500 dark:text-base-400">
-            Loading platform credentials…
+            Loading apps…
           </div>
         ) : platforms.length === 0 ? (
           <div className="rounded-xl border border-dashed border-base-300 dark:border-base-700 py-10 px-6 text-center">
             <Globe className="h-6 w-6 mx-auto text-base-400 mb-2" />
-            <p className="text-sm font-medium text-base-900 dark:text-base-100">No platforms registered</p>
+            <p className="text-sm font-medium text-base-900 dark:text-base-100">No apps registered</p>
             <p className="text-xs text-base-500 dark:text-base-400 mt-1 mb-4">
-              Register a relying platform to receive a `client_id` and `client_secret` for agent authentication.
+              Register an app to get its App ID, client credentials, and the Descript API URL.
             </p>
-            <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => {
-              setCreateError('');
-              setRegisterOpen(true);
-            }}>
-              Register platform
-            </Button>
+            {!registerInHeader && (
+              <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => {
+                setCreateError('');
+                onRegisterOpenChange(true);
+              }}>
+                Register App
+              </Button>
+            )}
           </div>
         ) : (
           <div className="space-y-4">
@@ -256,16 +301,36 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
                         {platform.status}
                       </span>
                     </div>
-                    <p className="text-[11px] font-mono text-base-500 dark:text-base-400">
-                      {platform.slug}
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-base-500 dark:text-base-400">
+                      <span className="font-mono">App ID: {platform.id}</span>
+                      <CopyButton text={platform.id} label="Copy App ID" />
+                      <span className="font-mono">{platform.slug}
                       {platform.domain ? ` · ${platform.domain}` : ''}
                       {platform.allowedAudiences.length > 0
                         ? ` · audiences: ${platform.allowedAudiences.join(', ')}`
                         : ''}
-                    </p>
+                      </span>
+                    </div>
+                    {platform.callbackUrl && (
+                      <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-base-500 dark:text-base-400">
+                        <span>Callback</span>
+                        <code className="break-all">{platform.callbackUrl}</code>
+                        <CopyButton text={platform.callbackUrl} label="Copy callback URL" />
+                      </div>
+                    )}
                   </div>
                   {platform.status === 'active' && (
                     <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setCallbackDraft(platform.callbackUrl || '');
+                          setCallbackEditTarget(platform);
+                        }}
+                      >
+                        {platform.callbackUrl ? 'Edit callback' : 'Add callback'}
+                      </Button>
                       <Button
                         variant="outline"
                         size="sm"
@@ -281,7 +346,7 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
                         icon={<ShieldOff className="h-3.5 w-3.5" />}
                         onClick={() => void handleRevokePlatform(platform)}
                       >
-                        Revoke platform
+                        Revoke App
                       </Button>
                     </div>
                   )}
@@ -351,40 +416,41 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
 
       <Modal
         isOpen={registerOpen}
-        onClose={() => setRegisterOpen(false)}
-        title="Register a platform"
+        onClose={() => onRegisterOpenChange(false)}
+        title="Register an App"
         size="lg"
         footer={
           <>
-            <Button variant="outline" onClick={() => setRegisterOpen(false)}>
+            <Button variant="outline" onClick={() => onRegisterOpenChange(false)}>
               Cancel
             </Button>
             <Button
               type="submit"
-              form="credential-platform-registration"
+              form="credential-app-registration"
               loading={creating}
               disabled={!platformName.trim() || !slug.trim() || selectedScopes.length === 0}
               icon={<Plus className="h-4 w-4" />}
             >
-              Register platform
+              Register App
             </Button>
           </>
         }
       >
-        <form id="credential-platform-registration" onSubmit={(event) => void handleCreate(event)} className="space-y-4">
-          <TextField label="Platform name" value={platformName} onChange={(event) => setPlatformName(event.target.value)} placeholder="Northstar Banking" required />
+        <form id="credential-app-registration" onSubmit={(event) => void handleCreate(event)} className="space-y-4">
+          <TextField label="App name" value={platformName} onChange={(event) => setPlatformName(event.target.value)} placeholder="Northstar Banking" required />
           <TextField label="Unique slug" value={slug} onChange={(event) => setSlug(event.target.value)} placeholder="northstar-banking" required />
           <TextField label="Domain (optional)" value={domain} onChange={(event) => setDomain(event.target.value)} placeholder="bank.example.com" />
+          <TextField label="Callback URL (optional)" value={callbackUrl} onChange={(event) => setCallbackUrl(event.target.value)} placeholder="https://bank.example.com/descript/events" hint="Descript posts signed authentication request and verification events here. HTTPS is required outside local development." />
           <TextField
             label="Allowed audiences (optional)"
             value={audiences}
             onChange={(event) => setAudiences(event.target.value)}
             placeholder="northstar, bank.example.com"
-            hint="Comma-separated. When blank, the platform slug and domain are accepted."
+            hint="Comma-separated. When blank, the app slug and domain are accepted."
           />
           <TextField label="Description (optional)" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Production relying service" />
           <fieldset className="space-y-2">
-            <legend className="text-sm font-medium text-base-700 dark:text-base-200">Platform permissions</legend>
+            <legend className="text-sm font-medium text-base-700 dark:text-base-200">App permissions</legend>
             {['challenges:create', 'challenges:verify'].map((scope) => (
               <label key={scope} className="flex items-start gap-3 rounded-lg border border-base-200 dark:border-base-700 px-3 py-2.5 text-xs text-base-700 dark:text-base-200 cursor-pointer">
                 <input type="checkbox" checked={selectedScopes.includes(scope)} onChange={() => toggleScope(scope)} className="mt-0.5 accent-descript-600" />
@@ -407,6 +473,28 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
               {createError}
             </div>
           )}
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={callbackEditTarget !== null}
+        onClose={() => setCallbackEditTarget(null)}
+        title={callbackEditTarget?.callbackUrl ? 'Update App callback' : 'Add App callback'}
+        footer={(
+          <>
+            <Button variant="outline" onClick={() => setCallbackEditTarget(null)}>Cancel</Button>
+            <Button type="submit" form="app-callback-form" loading={updatingCallback}>Save callback</Button>
+          </>
+        )}
+      >
+        <form id="app-callback-form" onSubmit={(event) => void handleUpdateCallback(event)} className="space-y-4">
+          <TextField
+            label="Callback URL"
+            value={callbackDraft}
+            onChange={(event) => setCallbackDraft(event.target.value)}
+            placeholder="https://your-app.example/descript/events"
+            hint="Descript posts signed authentication request and verification events here. Leave blank to disable callbacks."
+          />
         </form>
       </Modal>
     </section>

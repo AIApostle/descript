@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import {
   Activity,
   Bot,
+  ChevronLeft,
+  ChevronRight,
   Code2,
   Fingerprint,
   Inbox,
@@ -25,6 +27,7 @@ interface DashboardLayoutProps {
   title?: string;
   subtitle?: string;
   actions?: React.ReactNode;
+  primaryAction?: React.ReactNode;
 }
 
 const navigationGroups = [
@@ -39,7 +42,7 @@ const navigationGroups = [
   {
     label: 'SECURITY & OPERATIONS',
     items: [
-      { to: '/dashboard/credentials', label: 'Developer', icon: <KeyRound /> },
+      { to: '/dashboard/credentials', label: 'Credentials', icon: <KeyRound /> },
       { to: '/inboxes', label: 'Inbox', icon: <Inbox /> },
       { to: '/activity', label: 'Activity', icon: <Activity /> },
     ],
@@ -58,6 +61,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   title,
   subtitle,
   actions,
+  primaryAction,
 }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
@@ -108,8 +112,20 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           title={compact ? 'Expand sidebar' : 'Collapse sidebar'}
           className={`hidden h-8 w-8 shrink-0 items-center justify-center rounded-md border border-base-200 font-mono text-sm text-base-500 transition-colors hover:bg-base-100 hover:text-base-900 focus-visible:ring-2 focus-visible:ring-descript-500 dark:border-base-800 dark:text-base-300 dark:hover:bg-base-900 dark:hover:text-white lg:inline-flex ${compact ? 'mt-3' : ''}`}
         >
-          <span aria-hidden="true">{compact ? '>' : '<'}</span>
+          {compact ? <ChevronRight className="h-4 w-4" aria-hidden="true" /> : <ChevronLeft className="h-4 w-4" aria-hidden="true" />}
         </button>
+      </div>
+
+      <div className={compact ? 'px-2 pb-4 pt-3' : 'px-4 pb-5 pt-4'}>
+        <div title="My Workspace" className={`flex items-center rounded-lg border border-base-200 bg-base-50 dark:border-base-800 dark:bg-base-900 ${compact ? 'justify-center p-2.5' : 'gap-3 px-3 py-2.5'}`}>
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white text-base-500 dark:bg-base-800 dark:text-base-300">
+            <Network className="h-4 w-4" />
+          </span>
+          {!compact && <span className="min-w-0">
+            <span className="block text-[10px] font-medium uppercase tracking-[0.12em] text-base-400">Workspace</span>
+            <span className="mt-0.5 block truncate text-sm font-medium text-base-800 dark:text-base-100">My Workspace</span>
+          </span>}
+        </div>
       </div>
 
       <nav id={navigationId} className={`flex-1 space-y-5 overflow-y-auto pb-5 pt-4 ${compact ? 'px-2' : 'px-3'}`} aria-label="Developer console">
@@ -226,14 +242,16 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {actions}
-            <Link
-              to="/agents/new"
-              className="inline-flex h-9 items-center gap-2 rounded-md bg-descript-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-descript-700 active:translate-y-px sm:text-sm"
-            >
-              <Plus className="h-4 w-4" />
-              <span className="hidden sm:inline">Register Agent</span>
-              <span className="sm:hidden">New agent</span>
-            </Link>
+            {primaryAction ?? (
+              <Link
+                to="/agents/new"
+                className="inline-flex h-9 items-center gap-2 rounded-md bg-descript-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-descript-700 active:translate-y-px sm:text-sm"
+              >
+                <Plus className="h-4 w-4" />
+                <span className="hidden sm:inline">Register Agent</span>
+                <span className="sm:hidden">New agent</span>
+              </Link>
+            )}
           </div>
         </header>
         <main className="mx-auto w-full max-w-[1500px] px-4 py-6 sm:px-7 sm:py-8">{children}</main>
