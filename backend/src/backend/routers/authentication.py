@@ -185,8 +185,8 @@ async def create_authentication_request(
             },
         )
 
-    now = datetime.now(UTC)
-    expires_at = now + timedelta(seconds=payload.ttlSeconds)
+    now = datetime.now(UTC).replace(microsecond=0)
+    expires_at = (now + timedelta(seconds=payload.ttlSeconds)).replace(microsecond=0)
     request_id = new_prefixed_id("req")
     nonce = f"dsc_chg_{secrets.token_urlsafe(32)}"
     ctx_hash = _context_sha256(payload.context)
@@ -388,7 +388,7 @@ async def verify_authentication_proof(
         return _fail("PURPOSE_MISMATCH", "Submitted purpose does not match challenge")
     if payload.contextHash and payload.contextHash != challenge.context_hash:
         return _fail("CONTEXT_MISMATCH", "Submitted context hash does not match challenge")
-    if payload.issuedAt and _as_utc(payload.issuedAt) != _as_utc(challenge.created_at):
+    if payload.issuedAt and _iso_utc_z(payload.issuedAt) != _iso_utc_z(challenge.created_at):
         return _fail("ISSUED_AT_MISMATCH", "Submitted issue time does not match challenge")
     if agent is None:
         return _fail("AGENT_NOT_FOUND", "Agent identity not found")

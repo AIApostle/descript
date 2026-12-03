@@ -49,7 +49,7 @@ def sign_challenge(
         resolved_protocol = protocol
 
     if resolved_protocol in (PROTOCOL_VERSION_V2, PROTOCOL_VERSION_V2_1):
-        canonical_payload = build_canonical_challenge_payload(validated)
+        canonical_payload = build_canonical_challenge_payload(validated, protocol=resolved_protocol)
     else:
         canonical_payload = validated.nonce
 

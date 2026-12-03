@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import builtins
+
 from .models.credentials import PlatformCredential
 from .models.platform import Platform
 from .transport.http import AsyncTransport, SyncTransport
@@ -17,8 +19,8 @@ class SyncPlatformsResource:
         name: str,
         slug: str,
         domain: str | None = None,
-        allowed_audiences: list[str] | None = None,
-        scopes: list[str] | None = None,
+        allowed_audiences: builtins.list[str] | None = None,
+        scopes: builtins.list[str] | None = None,
         description: str | None = None,
     ) -> tuple[Platform, PlatformCredential]:
         data = self._t.request(
@@ -51,7 +53,7 @@ class SyncPlatformsResource:
         name: str | None = None,
         domain: str | None = None,
         description: str | None = None,
-        allowed_audiences: list[str] | None = None,
+        allowed_audiences: builtins.list[str] | None = None,
         status: str | None = None,
     ) -> Platform:
         payload = {
@@ -65,16 +67,14 @@ class SyncPlatformsResource:
             }.items()
             if value is not None
         }
-        return Platform.model_validate(
-            self._t.request("PATCH", f"/platforms/{platform_id}", json=payload)
-        )
+        return Platform.model_validate(self._t.request("PATCH", f"/platforms/{platform_id}", json=payload))
 
     def rotate_secret(
         self,
         platform_id: str,
         *,
         deactivate_existing: bool = True,
-        scopes: list[str] | None = None,
+        scopes: builtins.list[str] | None = None,
     ) -> PlatformCredential:
         data = self._t.request(
             "POST",
@@ -115,8 +115,8 @@ class AsyncPlatformsResource:
         name: str,
         slug: str,
         domain: str | None = None,
-        allowed_audiences: list[str] | None = None,
-        scopes: list[str] | None = None,
+        allowed_audiences: builtins.list[str] | None = None,
+        scopes: builtins.list[str] | None = None,
         description: str | None = None,
     ) -> tuple[Platform, PlatformCredential]:
         data = await self._t.request(
@@ -149,7 +149,7 @@ class AsyncPlatformsResource:
         name: str | None = None,
         domain: str | None = None,
         description: str | None = None,
-        allowed_audiences: list[str] | None = None,
+        allowed_audiences: builtins.list[str] | None = None,
         status: str | None = None,
     ) -> Platform:
         payload = {
@@ -171,7 +171,7 @@ class AsyncPlatformsResource:
         platform_id: str,
         *,
         deactivate_existing: bool = True,
-        scopes: list[str] | None = None,
+        scopes: builtins.list[str] | None = None,
     ) -> PlatformCredential:
         data = await self._t.request(
             "POST",

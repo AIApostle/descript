@@ -405,7 +405,15 @@ async def test_platforms_inbox_v2_auth_isolation_and_concurrent_replay_protectio
             client.post(
                 "/api/v1/authentication/verify",
                 headers=plt_a_headers,
-                json={"challengeId": chg1["challengeId"], "agentId": agent_id, "signature": proof_sig},
+                json={
+                    "challengeId": chg1["challengeId"],
+                    "agentId": agent_id,
+                    "purpose": items[0]["payload"]["purpose"],
+                    "contextHash": items[0]["payload"]["contextHash"],
+                    "issuedAt": items[0]["payload"]["issuedAt"],
+                    "protocolVersion": items[0]["payload"]["protocolVersion"],
+                    "signature": proof_sig,
+                },
             )
             for _ in range(5)
         ]
@@ -482,3 +490,13 @@ async def test_platforms_inbox_v2_auth_isolation_and_concurrent_replay_protectio
     )
     assert plt_rev.status_code == 200
     assert plt_rev.json()["status"] == "revoked"
+
+    post_revoke_attempt = await client.post(
+        "/api/v1/authentication/requests",
+        headers={
+            "X-Descript-Platform-Client-Id": new_cred_a["clientId"],
+            "X-Descript-Platform-Secret": new_cred_a["clientSecret"],
+        },
+        json={"agentId": agent_id, "audience": "demobank"},
+    )
+    assert post_revoke_attempt.status_code in (401, 403)

@@ -46,7 +46,7 @@ def test_agent_creation_never_sends_private_key_and_blocks_immutable_updates(det
                     "description": body.get("description"),
                     "byteNetwork": body["byteNetwork"],
                     "residence": body["residence"],
-                    "address": f'{body["residence"]}@developer-devtools.descript.id',
+                    "address": f"{body['residence']}@developer-devtools.descript.id",
                     "status": "active",
                     "capabilities": body.get("capabilities", []),
                     "publicMetadata": body.get("publicMetadata", {}),

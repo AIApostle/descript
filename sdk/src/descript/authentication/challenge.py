@@ -1,14 +1,14 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from ..exceptions import ExpiredChallengeError, InvalidChallengeError
 from ..models.authentication import Challenge
 
-PROTOCOL_VERSION_V1_NONCE = "v1-nonce"
-PROTOCOL_VERSION_V2 = "descript-auth-v2"
-PROTOCOL_VERSION_V2_1 = "descript-auth-v2.1"
+PROTOCOL_VERSION_V1_NONCE: Literal["v1-nonce"] = "v1-nonce"
+PROTOCOL_VERSION_V2: Literal["descript-auth-v2"] = "descript-auth-v2"
+PROTOCOL_VERSION_V2_1: Literal["descript-auth-v2.1"] = "descript-auth-v2.1"
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -45,13 +45,18 @@ def coerce_challenge(challenge: Challenge | dict[str, Any]) -> Challenge:
     return parsed
 
 
-def build_canonical_challenge_payload(challenge: Challenge) -> str:
+def build_canonical_challenge_payload(
+    challenge: Challenge,
+    *,
+    protocol: str | None = None,
+) -> str:
     """Build the versioned, domain-separated canonical challenge payload.
 
     The v2.1 protocol additionally signs the purpose, context hash, and issue time. Legacy v2
     challenges retain their original canonical representation while they remain valid.
     """
-    if challenge.protocolVersion == PROTOCOL_VERSION_V2_1:
+    effective_protocol = protocol or challenge.protocolVersion or PROTOCOL_VERSION_V2
+    if effective_protocol == PROTOCOL_VERSION_V2_1:
         lines = [
             PROTOCOL_VERSION_V2_1,
             f"challenge_id={challenge.challengeId.strip()}",
