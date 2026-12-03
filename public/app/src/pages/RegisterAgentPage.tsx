@@ -24,6 +24,17 @@ import { validateAgentName, validateDescription } from '../utils/validators';
 
 type WizardStep = 'details' | 'generate' | 'confirmed';
 
+function residenceFromName(name: string): string {
+  return name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 63)
+    .replace(/-+$/g, '');
+}
+
 export default function RegisterAgentPage() {
   const {
     networks,
@@ -42,9 +53,6 @@ export default function RegisterAgentPage() {
   const [isGenerating, setIsGenerating] = useState(false);
 
   const [step, setStep] = useState<WizardStep>('details');
-  const [capabilitiesInput, setCapabilitiesInput] = useState(
-    registrationData.capabilities.join(', ')
-  );
   const [nameError, setNameError] = useState<string | undefined>();
   const [descError, setDescError] = useState<string | undefined>();
 
@@ -123,11 +131,6 @@ export default function RegisterAgentPage() {
       !permanentConfirmed
     ) return;
 
-    const capabilities = capabilitiesInput
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-    setRegistrationData({ capabilities });
     await handleChooseGenerate();
   };
 
@@ -144,7 +147,6 @@ export default function RegisterAgentPage() {
         byteNetwork: registrationData.byteNetwork,
         residence: registrationData.residence.trim(),
         agentType: registrationData.agentType,
-        capabilities: registrationData.capabilities,
         credentialLabel: registrationData.credentialLabel || 'Primary Key',
       });
       setCreatedAgent(provisioned.agent);
@@ -220,7 +222,9 @@ export default function RegisterAgentPage() {
                 value={registrationData.agentName}
                 onChange={(e) => {
                   const val = e.target.value;
-                  setRegistrationData({ agentName: val });
+                  setRegistrationData({ agentName: val, residence: residenceFromName(val) });
+                  setResidenceAvailability(null);
+                  setPermanentConfirmed(false);
                   setNameError(validateAgentName(val));
                 }}
                 error={nameError}
@@ -295,19 +299,11 @@ export default function RegisterAgentPage() {
               </div>
 
               <div>
-                <TextField
-                  label="Residence"
-                  required
-                  value={registrationData.residence}
-                  onChange={(event) => {
-                    setRegistrationData({ residence: event.target.value });
-                    setResidenceAvailability(null);
-                    setPermanentConfirmed(false);
-                  }}
-                  hint="3-63 letters, numbers, or single hyphens. This name is reserved permanently in the selected Network."
-                  placeholder="northstar-agent"
-                  disabled={!selectedNetwork || isNetworksLoading || Boolean(networkError)}
-                />
+                <div className="rounded-lg border border-base-200 bg-base-50 px-3.5 py-3 dark:border-base-800 dark:bg-base-950">
+                  <span className="block text-xs font-medium text-base-500 dark:text-base-400">Residence · generated from Agent Name</span>
+                  <code className="mt-1 block break-all text-sm text-base-900 dark:text-base-100">{registrationData.residence || 'Enter an Agent Name to generate the Residence'}</code>
+                  <p className="mt-1 text-[11px] text-base-500">This permanent name and selected Network form the Agent ID.</p>
+                </div>
                 <div className="mt-2 min-h-5 text-xs" aria-live="polite">
                   {!registrationData.residence.trim() && (
                     <span className="text-base-500">Enter a Residence to check availability.</span>
@@ -376,14 +372,6 @@ export default function RegisterAgentPage() {
                   </label>
                 </div>
               )}
-
-              <TextField
-                label="Capabilities (optional)"
-                value={capabilitiesInput}
-                onChange={(e) => setCapabilitiesInput(e.target.value)}
-                placeholder="api_integration, reconcile, verify"
-                hint="Comma-separated capabilities advertised in public metadata."
-              />
 
               <div className="flex items-center justify-between pt-3">
                 <Link
@@ -534,7 +522,7 @@ export default function RegisterAgentPage() {
                     {createdAgent.name} is active on {createdAgent.byteNetwork}
                   </div>
                   <p className="text-xs text-base-600 dark:text-base-300 mt-0.5">
-                    Stable Agent ID assigned and signing key registered.
+                    Permanent Agent ID assigned and signing key registered.
                   </p>
                 </div>
               </div>
@@ -542,9 +530,9 @@ export default function RegisterAgentPage() {
               <div className="p-4 rounded-xl bg-base-50 dark:bg-base-950 border border-base-200 dark:border-base-800">
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="text-xs font-medium text-base-500 dark:text-base-400">
-                    Assigned Agent ID
+                    Internal Agent ID
                   </span>
-                  <CopyButton text={createdAgent.id} label="Copy Agent ID" />
+                  <CopyButton text={createdAgent.id} label="Copy internal Agent ID" />
                 </div>
                 <div className="font-mono text-sm text-base-900 dark:text-base-100 break-all">
                   {createdAgent.id}
@@ -553,13 +541,13 @@ export default function RegisterAgentPage() {
 
               <div className="p-4 rounded-xl bg-base-50 dark:bg-base-950 border border-base-200 dark:border-base-800">
                 <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-xs font-medium text-base-500 dark:text-base-400">Descript address</span>
-                  <CopyButton text={createdAgent.address || createdAgent.residence} label="Copy address" />
+                  <span className="text-xs font-medium text-base-500 dark:text-base-400">Agent ID</span>
+                  <CopyButton text={createdAgent.address || createdAgent.residence} label="Copy Agent ID" />
                 </div>
                 <div className="font-mono text-sm text-base-900 dark:text-base-100 break-all">
                   {createdAgent.address || createdAgent.residence}
                 </div>
-                <p className="mt-2 text-xs text-base-500 dark:text-base-400">Derived from the Residence and Network. The Agent ID above remains its stable machine identifier.</p>
+                <p className="mt-2 text-xs text-base-500 dark:text-base-400">The address is the readable, permanent Agent ID. The internal ID above is used by API routes.</p>
               </div>
 
               {createdAgent.credentials[0] && (

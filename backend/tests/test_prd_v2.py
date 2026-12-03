@@ -151,19 +151,19 @@ async def test_permanent_residence_invariants_and_address_resolution(client: Asy
     assert other_net.status_code == 201
     assert other_net.json()["address"] == "getwell@partner-residence.descript.id"
 
-    # Display name update works and preserves Agent ID & Residence
+    # Description remains editable while the name-backed identity remains immutable.
     upd = await client.patch(
         f"/api/v1/agents/{agent_id}",
         headers=headers_a,
-        json={"name": "GetWell Renamed", "description": "Updated"},
+        json={"description": "Updated"},
     )
     assert upd.status_code == 200
     assert upd.json()["id"] == agent_id
     assert upd.json()["residence"] == "getwell"
-    assert upd.json()["name"] == "GetWell Renamed"
+    assert upd.json()["name"] == "GetWell Assistant"
 
-    # Attempting to mutate residence or byteNetwork is rejected with 400
-    for field in ("residence", "byteNetwork", "address"):
+    # Attempting to mutate any field bound to the permanent address is rejected.
+    for field in ("name", "residence", "byteNetwork", "address"):
         bad_upd = await client.patch(
             f"/api/v1/agents/{agent_id}",
             headers=headers_a,

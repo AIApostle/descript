@@ -35,12 +35,13 @@ class SyncInboxResource:
         *,
         status: str = "pending",
         message_type: str = "auth_challenge",
+        app_id: str | None = None,
     ) -> builtins.list[AgentInboxRequest]:
         """List programmatic Inbox authentication requests bound to ``agent_id``."""
         rows = self._t.request(
             "GET",
             f"/agents/{agent_id}/inbox",
-            params={"status": status, "messageType": message_type},
+            params={"status": status, "messageType": message_type, **({"platformId": app_id} if app_id else {})},
             headers=_agent_inbox_headers(agent_id, private_key),
         )
         return [AgentInboxRequest.model_validate(row) for row in rows]
@@ -51,9 +52,10 @@ class SyncInboxResource:
         private_key: PrivateKeyInput,
         *,
         status: str = "pending",
+        app_id: str | None = None,
     ) -> builtins.list[AgentInboxRequest]:
         """Alias for ``list(...)`` filtering on ``auth_challenge`` Inbox deliveries."""
-        return self.list(agent_id, private_key, status=status, message_type="auth_challenge")
+        return self.list(agent_id, private_key, status=status, message_type="auth_challenge", app_id=app_id)
 
     def get(
         self,
@@ -83,12 +85,13 @@ class AsyncInboxResource:
         *,
         status: str = "pending",
         message_type: str = "auth_challenge",
+        app_id: str | None = None,
     ) -> builtins.list[AgentInboxRequest]:
         """List programmatic Inbox authentication requests bound to ``agent_id``."""
         rows = await self._t.request(
             "GET",
             f"/agents/{agent_id}/inbox",
-            params={"status": status, "messageType": message_type},
+            params={"status": status, "messageType": message_type, **({"platformId": app_id} if app_id else {})},
             headers=_agent_inbox_headers(agent_id, private_key),
         )
         return [AgentInboxRequest.model_validate(row) for row in rows]
@@ -99,9 +102,10 @@ class AsyncInboxResource:
         private_key: PrivateKeyInput,
         *,
         status: str = "pending",
+        app_id: str | None = None,
     ) -> builtins.list[AgentInboxRequest]:
         """Alias for ``list(...)`` filtering on ``auth_challenge`` Inbox deliveries."""
-        return await self.list(agent_id, private_key, status=status, message_type="auth_challenge")
+        return await self.list(agent_id, private_key, status=status, message_type="auth_challenge", app_id=app_id)
 
     async def get(
         self,

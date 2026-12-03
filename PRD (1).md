@@ -86,7 +86,7 @@ The person or organization responsible for registering and operating one or more
 
 They can:
 - Register agents.
-- Select a Network and choose a Residence.
+- Select a Network; Residence is generated from the Agent Name.
 - Register and manage agent public-key credentials.
 - Configure agent metadata.
 - Access an agent's programmatic Inbox through approved credentials/SDKs.
@@ -147,7 +147,7 @@ A Network has an immutable internal Network ID and a normalized slug. Network cr
 
 ### 5.3 Residence — permanent identity rule
 
-An Agent Residence is a permanent, uniquely assigned name within a Descript Network. A developer chooses the Residence during agent registration. It may be the agent's name or another name selected by the developer.
+An Agent Residence is a permanent, uniquely assigned name within a Descript Network. It is generated from the Agent Name during registration and cannot be edited separately.
 
 **The following rules are mandatory product invariants:**
 
@@ -159,7 +159,7 @@ An Agent Residence is a permanent, uniquely assigned name within a Descript Netw
 6. A Residence cannot be reassigned or recycled.
 7. These rules continue to apply if the agent is suspended, revoked, archived or deleted.
 8. Deleting an agent must not delete the permanent reservation of its Residence.
-9. A changeable display name or description must never modify the Residence.
+9. The Agent Name, Network, and Residence are immutable after registration; the description remains editable.
 10. The database, not only the frontend, must enforce these rules.
 
 A reservation/tombstone record must remain after an agent is deleted. The UI must clearly warn developers before final registration that the Residence is permanent and cannot be recovered for another agent if the agent is later removed.
@@ -178,7 +178,7 @@ These are examples, not a claim that the domain or final address syntax has been
 
 ### 5.5 Display name
 
-A mutable label shown in the dashboard or optional identity resolution response. It is not the Residence and does not have to be unique.
+The Agent Name is chosen during registration and supplies the normalized Residence slug. Because it is part of the permanent address, it cannot be changed later. A description remains the mutable explanatory metadata.
 
 ### 5.6 Controller
 
@@ -221,9 +221,9 @@ For MVP, Inbox supports authentication requests. Design it so other message type
 ### 7.2 Developer registers an agent
 
 1. Developer opens **My Agents** and selects **Register Agent**.
-2. Developer supplies a display name and optional description.
+2. Developer supplies an Agent Name and optional description.
 3. Developer selects an available Network.
-4. Developer enters a Residence.
+4. Descript derives and displays the permanent Residence from the Agent Name.
 5. Descript normalizes the Residence and checks availability within that Network.
 6. UI displays the full Network + Residence + resulting address.
 7. UI shows a permanent-reservation warning and requires explicit confirmation.
@@ -320,10 +320,10 @@ Priority: **P0 = required for MVP**, **P1 = useful after core flow**, **P2 = fut
 
 ### FR-04 — Agent registration and lifecycle (P0)
 
-- Register an agent with Network, Residence and display metadata, then bind an Ed25519 public key. Dashboard registration may provision the key after creating the identity and return its private part once; SDK/runtime registration should generate locally.
+- Register an agent with Network, name-derived Residence and description, then bind an Ed25519 public key. Dashboard registration may provision the key after creating the identity and return its private part once; SDK/runtime registration should generate locally.
 - Generate immutable Agent ID.
 - View agent details and status.
-- Update mutable metadata.
+- Update mutable description and public metadata; Agent Name, Network, and Residence remain immutable.
 - Suspend and revoke agents.
 - Delete/archive agent operational data only while preserving Residence reservation and audit requirements.
 - Credential rotation does not change Agent ID or Residence.

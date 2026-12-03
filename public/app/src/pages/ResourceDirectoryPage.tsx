@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import {
   Activity,
   AlertCircle,
   ArrowUpRight,
-  Bot,
   ChevronDown,
   ChevronRight,
   Clock3,
   Inbox,
+  ListFilter,
   Search,
   ShieldCheck,
 } from 'lucide-react';
@@ -16,20 +16,53 @@ import { DashboardLayout } from '../components/layout/DashboardLayout';
 import { useAgents } from '../context/AgentContext';
 import { agentService } from '../services/agentService';
 import { api } from '../services/api';
+import { platformService } from '../services/agentService';
 import { CopyButton } from '../components/common/CopyButton';
-import type { AgentInboxItem, AuditEvent } from '../types/agent';
+import type { Agent, AgentInboxItem, AuditEvent, Platform } from '../types/agent';
 import { formatRelativeTime } from '../utils/formatting';
 
 type ViewPath = '/activity' | '/inboxes';
 
 const pageDetails: Record<ViewPath, { title: string; subtitle: string }> = {
   '/activity': { title: 'Activity', subtitle: 'Agent authentication and verification events' },
-  '/inboxes': { title: 'Inbox', subtitle: 'Platform authentication requests delivered to your agents' },
+  '/inboxes': { title: 'Inbox', subtitle: 'Requests delivered across your agents and registered Apps' },
 };
 
-export function InboxDirectory({ fixedAgentId }: { fixedAgentId?: string }) {
+interface InboxFilters {
+  apps: Platform[];
+  selectedAppIds: string[];
+  setSelectedAppIds: Dispatch<SetStateAction<string[]>>;
+  selectedAgentIds: string[];
+  setSelectedAgentIds: Dispatch<SetStateAction<string[]>>;
+}
+
+function InboxFilterControls({ agents, apps, selectedAgentIds, setSelectedAgentIds, selectedAppIds, setSelectedAppIds, fixedAgentId }: InboxFilters & { agents: Agent[]; fixedAgentId?: string }) {
+  const toggleSelection = (current: string[], id: string, set: Dispatch<SetStateAction<string[]>>) => {
+    set(current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  };
+  return <div className="inbox-scope-filters">
+    <details className="inbox-filter-menu">
+      <summary aria-label="Filter Inbox by Apps"><ListFilter /> Apps{selectedAppIds.length > 0 && <span>{selectedAppIds.length}</span>}<ChevronDown /></summary>
+      <div className="inbox-filter-options"><strong>Registered Apps</strong>{apps.length ? apps.map((app) => <label key={app.id}><input type="checkbox" checked={selectedAppIds.includes(app.id)} onChange={() => toggleSelection(selectedAppIds, app.id, setSelectedAppIds)} /><span>{app.name}</span></label>) : <small>No Apps registered</small>}{selectedAppIds.length > 0 && <button type="button" onClick={() => setSelectedAppIds([])}>Clear Apps</button>}</div>
+    </details>
+    <details className="inbox-filter-menu">
+      <summary aria-label="Filter Inbox by Agents"><ListFilter /> Agents{selectedAgentIds.length > 0 && <span>{selectedAgentIds.length}</span>}<ChevronDown /></summary>
+      <div className="inbox-filter-options"><strong>Registered Agents</strong>{agents.length ? agents.map((agent) => <label key={agent.id}><input type="checkbox" checked={fixedAgentId ? fixedAgentId === agent.id : selectedAgentIds.includes(agent.id)} disabled={Boolean(fixedAgentId)} onChange={() => toggleSelection(selectedAgentIds, agent.id, setSelectedAgentIds)} /><span>{agent.name}</span></label>) : <small>No Agents registered</small>}{selectedAgentIds.length > 0 && <button type="button" onClick={() => setSelectedAgentIds([])}>Clear Agents</button>}</div>
+    </details>
+  </div>;
+}
+
+export function InboxDirectory({ fixedAgentId, filters }: { fixedAgentId?: string; filters?: InboxFilters }) {
   const { agents } = useAgents();
   const selectedAgentId = fixedAgentId || '';
+  const [localApps, setLocalApps] = useState<Platform[]>([]);
+  const [localSelectedAgentIds, setLocalSelectedAgentIds] = useState<string[]>([]);
+  const [localSelectedAppIds, setLocalSelectedAppIds] = useState<string[]>([]);
+  const apps = filters?.apps ?? localApps;
+  const selectedAgentIds = filters?.selectedAgentIds ?? localSelectedAgentIds;
+  const setSelectedAgentIds = filters?.setSelectedAgentIds ?? setLocalSelectedAgentIds;
+  const selectedAppIds = filters?.selectedAppIds ?? localSelectedAppIds;
+  const setSelectedAppIds = filters?.setSelectedAppIds ?? setLocalSelectedAppIds;
   const [requests, setRequests] = useState<AgentInboxItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -38,11 +71,20 @@ export function InboxDirectory({ fixedAgentId }: { fixedAgentId?: string }) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const requestGeneration = useRef(0);
 
+  useEffect(() => {
+    if (filters) return;
+    let active = true;
+    platformService.list().then((items) => { if (active) setLocalApps(items); }).catch(() => { if (active) setLocalApps([]); });
+    return () => { active = false; };
+  }, [Boolean(filters)]);
+
   const fetchInbox = useCallback(() => {
     const params = new URLSearchParams({ status: 'all', messageType: 'auth_challenge' });
-    if (selectedAgentId) params.set('agentId', selectedAgentId);
+    const agentFilters = selectedAgentId ? [selectedAgentId] : selectedAgentIds;
+    agentFilters.forEach((id) => params.append('agentId', id));
+    selectedAppIds.forEach((id) => params.append('appId', id));
     return api.get<AgentInboxItem[]>(`/dashboard/inbox?${params.toString()}`);
-  }, [selectedAgentId]);
+  }, [selectedAgentId, selectedAgentIds, selectedAppIds]);
 
   const loadInbox = useCallback(async () => {
     const generation = ++requestGeneration.current;
@@ -76,15 +118,14 @@ export function InboxDirectory({ fixedAgentId }: { fixedAgentId?: string }) {
     return haystack.includes(search.trim().toLowerCase());
   }), [now, requests, search, statusFilter]);
 
-  if (!agents.length) {
-    return <div className="resource-empty"><span className="resource-empty-icon"><Bot /></span><h2>Your Inbox is ready</h2><p>Authentication requests delivered to your agents will appear here.</p><Link to="/agents/new">Register Agent <ArrowUpRight /></Link></div>;
-  }
+  const hasFilters = selectedAgentIds.length > 0 || selectedAppIds.length > 0;
 
   return (
     <div className="resource-stack">
       <section className="resource-panel inbox-workspace">
         <div className="inbox-workspace-heading">
           <div className="min-w-0"><h2>{fixedAgentId ? `${agents.find((agent) => agent.id === fixedAgentId)?.name || 'Agent'} Inbox` : 'Authentication requests'}</h2><p>{fixedAgentId ? 'Requests delivered to this agent.' : 'Requests delivered across your registered agents.'}</p></div>
+          {!filters && <InboxFilterControls agents={agents} apps={apps} selectedAgentIds={selectedAgentIds} setSelectedAgentIds={setSelectedAgentIds} selectedAppIds={selectedAppIds} setSelectedAppIds={setSelectedAppIds} fixedAgentId={fixedAgentId} />}
         </div>
         <div className="inbox-filterbar">
           <div className="inbox-search"><Search /><input aria-label="Search requests" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search app, audience, purpose, or ID" /></div>
@@ -142,9 +183,9 @@ export function InboxDirectory({ fixedAgentId }: { fixedAgentId?: string }) {
         ) : (
           <div className="inbox-empty">
             <div className="inbox-empty-icon"><Inbox /></div>
-            <h3>{requests.length ? 'No requests match these filters' : 'Your Inbox is clear'}</h3>
-            <p>{requests.length ? 'Try another status or search term.' : 'When a registered App requests this agent, its challenge will appear here.'}</p>
-            {!requests.length && <Link to="/apps">View registered Apps <ArrowUpRight /></Link>}
+            <h3>{requests.length || hasFilters ? 'No requests match these filters' : 'Your Inbox is clear'}</h3>
+            <p>{requests.length || hasFilters ? 'Try another status, App, Agent, or search term.' : agents.length ? 'When an App requests one of your agents, its challenge will appear here.' : 'Register an agent to receive authentication requests.'}</p>
+            {!hasFilters ? <Link to="/apps">View registered Apps <ArrowUpRight /></Link> : selectedAppIds.length && selectedAgentIds.length ? <span className="inbox-empty-links"><Link to="/apps">View registered Apps <ArrowUpRight /></Link><Link to="/agents">View Agents <ArrowUpRight /></Link></span> : selectedAppIds.length ? <Link to="/apps">View registered Apps <ArrowUpRight /></Link> : <Link to="/agents">View Agents <ArrowUpRight /></Link>}
           </div>
         )}
       </section>
@@ -188,17 +229,28 @@ function ActivityDirectory() {
   ))}</div>;
 }
 
-function ResourceDirectoryBody({ path }: { path: ViewPath }) {
+function ResourceDirectoryBody({ path, filters }: { path: ViewPath; filters?: InboxFilters }) {
   switch (path) {
     case '/activity': return <ActivityDirectory />;
-    case '/inboxes': return <InboxDirectory />;
+    case '/inboxes': return <InboxDirectory filters={filters} />;
   }
 }
 
 export default function ResourceDirectoryPage() {
   const { pathname } = useLocation();
+  const { agents } = useAgents();
   const path = (pathname in pageDetails ? pathname : '/activity') as ViewPath;
   const page = pageDetails[path];
-  const inboxActions = path === '/inboxes' ? <div className="flex items-center gap-2"><Link className="inbox-scope-link" to="/apps">Apps <ArrowUpRight /></Link><Link className="inbox-scope-link" to="/agents">Agents <ArrowUpRight /></Link></div> : undefined;
-  return <DashboardLayout title={page.title} subtitle={page.subtitle} primaryAction={inboxActions}><ResourceDirectoryBody path={path} /></DashboardLayout>;
+  const [apps, setApps] = useState<Platform[]>([]);
+  const [selectedAgentIds, setSelectedAgentIds] = useState<string[]>([]);
+  const [selectedAppIds, setSelectedAppIds] = useState<string[]>([]);
+  useEffect(() => {
+    if (path !== '/inboxes') return;
+    let active = true;
+    platformService.list().then((items) => { if (active) setApps(items); }).catch(() => { if (active) setApps([]); });
+    return () => { active = false; };
+  }, [path]);
+  const inboxFilters = { apps, selectedAgentIds, setSelectedAgentIds, selectedAppIds, setSelectedAppIds };
+  const inboxActions = path === '/inboxes' ? <InboxFilterControls agents={agents} {...inboxFilters} /> : undefined;
+  return <DashboardLayout title={page.title} subtitle={page.subtitle} primaryAction={inboxActions}><ResourceDirectoryBody path={path} filters={path === '/inboxes' ? inboxFilters : undefined} /></DashboardLayout>;
 }

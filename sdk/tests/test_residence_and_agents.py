@@ -190,12 +190,13 @@ def test_agent_creation_never_sends_private_key_and_blocks_immutable_updates(det
         assert "private" not in raw_sent.lower()
         assert sent_payloads[0]["publicKey"] == generated_kp.public_key
 
-        # Valid metadata update succeeds
-        updated = client.agents.update("agent_123", name="Code Reviewer v2", description="Updated desc")
-        assert updated.display_name == "Code Reviewer v2"
+        # Mutable metadata updates succeed while identity fields remain fixed.
+        updated = client.agents.update("agent_123", description="Updated desc")
+        assert updated.display_name == "Updated"
+        assert updated.description == "Updated desc"
 
         # Immutable fields MUST be rejected locally
-        for immutable_kw in ("residence", "byte_network", "byteNetwork", "network", "id"):
+        for immutable_kw in ("name", "residence", "byte_network", "byteNetwork", "network", "id"):
             with pytest.raises(ValidationError, match="immutable"):
                 client.agents.update("agent_123", **{immutable_kw: "hacked"})  # type: ignore[arg-type]
 

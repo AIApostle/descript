@@ -14,7 +14,6 @@ export interface RegistrationData {
   byteNetwork: string;
   residence: string;
   agentType?: string;
-  capabilities: string[];
   keypairSource?: 'generate' | 'import';
   publicKey?: string;
   publicKeyFingerprint?: string;

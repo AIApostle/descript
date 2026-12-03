@@ -297,11 +297,11 @@ function DocsContent() {
             <div><code>client.agents.check_residence(network, residence)</code><span>Check current Network-scoped Residence availability.</span></div>
             <div><code>client.agents.create(name=..., residence=..., public_key=...)</code><span>Register an agent and atomically reserve its permanent Residence.</span></div>
             <div><code>client.agents.create_with_server_generated_key(...)</code><span>Create the identity first, then provision a key in one request; save the private key immediately.</span></div>
-            <div><code>client.agents.update(agent_id, name=..., description=...)</code><span>Update mutable agent metadata.</span></div>
+            <div><code>client.agents.update(agent_id, description=...)</code><span>Update mutable description and public metadata; identity fields stay fixed.</span></div>
             <div><code>client.agents.suspend / reactivate / revoke</code><span>Change an agent's lifecycle status.</span></div>
             <div><code>client.agents.get_audit(agent_id)</code><span>Read an agent's audit events.</span></div>
           </div>
-          <p>The immutable Agent ID is the machine reference. The readable address is derived from Residence and Network as <code>residence@network.descript.id</code>; the same Residence may exist in different Networks. Availability can change between checking and registration, so handle conflicts and choose another Residence.</p>
+          <p>The immutable internal Agent ID is the machine reference. The readable Agent ID is the address derived from the Agent Name and Network, such as <code>residence@network.descript.id</code>. Availability can change between checking and registration, so handle conflicts by choosing another Agent Name.</p>
         </section>
 
         <section id="credentials" className="docs-section">
@@ -352,6 +352,7 @@ function DocsContent() {
           <CodeBlock code={inboxSnippet} copyKey="inbox" />
           <div className="docs-api-list">
             <div><code>client.inbox.list_auth_requests(agent_id, keypair)</code><span>Retrieve pending authentication challenges for this agent.</span></div>
+            <div><code>client.inbox.list_auth_requests(agent_id, keypair, app_id=...)</code><span>Optionally filter this agent Inbox to requests from one App.</span></div>
             <div><code>item.to_challenge()</code><span>Convert a validated Inbox item into a challenge for proof signing.</span></div>
             <div><code>client.authentication.sign_challenge(...)</code><span>Check agent and audience context, then sign locally with Ed25519.</span></div>
           </div>
@@ -386,6 +387,7 @@ function DocsContent() {
               ['POST', '/authentication/requests', 'Create a platform-bound challenge and deliver it to the agent Inbox.'],
               ['GET', '/authentication/requests/{request_id}', 'Read a request owned by the authenticated platform.'],
               ['GET', '/agents/{agent_id}/inbox?status=pending&messageType=auth_challenge', 'Read pending requests using agent-bound authentication.'],
+              ['GET', '/dashboard/inbox?agentId=...&appId=...', 'Read an owner-scoped aggregate Inbox; repeat filters to narrow by registered agents and Apps.'],
               ['POST', '/authentication/verify', 'Verify a proof and consume the challenge.'],
               ['GET · POST · DELETE', '/api-keys', 'Manage developer API keys.'],
             ].map(([method, path, description]) => (

@@ -143,6 +143,8 @@ def test_platforms_backend_dependency_and_credentials_and_inbox(deterministic_ke
             assert request.headers.get("X-Descript-Agent-Id") == "agent_1"
             assert request.headers.get("X-Descript-Timestamp")
             assert request.headers.get("X-Descript-Signature")
+            if request.url.params.get("platformId"):
+                assert request.url.params.get("platformId") == "plt_1"
             issued = datetime.now(UTC)
             expires = issued + timedelta(minutes=5)
             return httpx.Response(
@@ -221,6 +223,9 @@ def test_platforms_backend_dependency_and_credentials_and_inbox(deterministic_ke
         assert auth_items[0].audience == "demobank.example.com"
         assert auth_items[0].to_challenge().contextHash == "a" * 64
         assert client.inbox.list_auth_requests("agent_1", deterministic_keypair)[0].id == "inbox_1"
+        assert client.inbox.list_auth_requests(
+            "agent_1", deterministic_keypair, app_id="plt_1"
+        )[0].platformId == "plt_1"
 
         with pytest.raises(ValidationError, match="agent_id is required"):
             client.inbox.list("", deterministic_keypair)

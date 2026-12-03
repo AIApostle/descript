@@ -52,7 +52,7 @@ src/descript/
 ├── inbox/
 │   ├── models.py             # Re-exports AgentInboxRequest
 │   └── client.py             # SyncInboxResource & AsyncInboxResource
-├── agents.py                 # SyncAgentsResource & AsyncAgentsResource (enforces immutable residence/network)
+├── agents.py                 # SyncAgentsResource & AsyncAgentsResource (enforces immutable agent identity fields)
 ├── auth.py                   # SyncAuthResource & AsyncAuthResource
 ├── credentials.py            # SyncCredentialsResource & AsyncCredentialsResource
 ├── networks.py               # SyncNetworksResource & AsyncNetworksResource

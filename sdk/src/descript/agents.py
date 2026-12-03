@@ -211,7 +211,12 @@ class SyncAgentsResource:
         public_metadata: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Agent:
-        """Update mutable agent metadata. Rejects attempts to change immutable network/residence."""
+        """Update mutable agent metadata. Name, Network, Residence, and IDs remain permanent."""
+        if name is not None:
+            raise ValidationError(
+                "Cannot update immutable agent identity field: name. Agent name is bound to its Residence.",
+                code="IMMUTABLE_IDENTITY_FIELD",
+            )
         _reject_immutable_update_fields(extra_kwargs)
         payload = {
             k: v
@@ -411,6 +416,11 @@ class AsyncAgentsResource:
         public_metadata: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Agent:
+        if name is not None:
+            raise ValidationError(
+                "Cannot update immutable agent identity field: name. Agent name is bound to its Residence.",
+                code="IMMUTABLE_IDENTITY_FIELD",
+            )
         _reject_immutable_update_fields(extra_kwargs)
         payload = {
             k: v

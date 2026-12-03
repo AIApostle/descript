@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth import api_key_header, bearer_scheme, require_developer_session, verify_agent_inbox_access
 from ..database import get_db
-from ..models import Agent, InboxMessage
+from ..models import Agent, InboxMessage, Platform
 from ..rate_limit import rate_limit
 from ..schemas import DashboardInboxItemOut, InboxItemOut
 
@@ -45,13 +45,16 @@ def _serialize_inbox_item(item: InboxMessage) -> InboxItemOut:
     dependencies=[Depends(rate_limit("agent_inbox", max_requests=180, window_seconds=60))],
 )
 async def list_dashboard_inbox(
-    agent_id: str | None = Query(default=None, alias="agentId"),
+    agent_ids: list[str] | None = Query(default=None, alias="agentId"),
+    app_ids: list[str] | None = Query(default=None, alias="appId"),
     status_filter: str = Query(default="all", alias="status"),
     message_type: str | None = Query(default="auth_challenge", alias="messageType"),
     actor=Depends(require_developer_session),
     db: AsyncSession = Depends(get_db),
 ) -> list[DashboardInboxItemOut]:
     """Read the signed-in owner's aggregate Inbox without marking messages retrieved."""
+    if (agent_ids and len(agent_ids) > 100) or (app_ids and len(app_ids) > 100):
+        raise HTTPException(status_code=422, detail="At most 100 Inbox filters may be selected per type.")
     now = datetime.now(UTC)
     stmt = (
         select(InboxMessage, Agent)
@@ -60,8 +63,14 @@ async def list_dashboard_inbox(
         .order_by(InboxMessage.created_at.desc())
         .limit(200)
     )
-    if agent_id:
-        stmt = stmt.where(Agent.id == agent_id)
+    if agent_ids:
+        stmt = stmt.where(Agent.id.in_(agent_ids))
+    if app_ids:
+        owned_app_ids = select(Platform.id).where(
+            Platform.owner_id == actor.user.id,
+            Platform.id.in_(app_ids),
+        )
+        stmt = stmt.where(InboxMessage.platform_id.in_(owned_app_ids))
     if status_filter == "pending":
         stmt = stmt.where(InboxMessage.status == "pending", InboxMessage.expires_at > now)
     elif status_filter == "expired":
@@ -87,6 +96,7 @@ async def _list_inbox_for_agent(
     *,
     status_filter: str | None,
     message_type: str | None,
+    platform_id: str | None,
     db: AsyncSession,
 ) -> list[InboxItemOut]:
     now = datetime.now(UTC)
@@ -101,6 +111,8 @@ async def _list_inbox_for_agent(
             stmt = stmt.where(InboxMessage.expires_at > now)
     if message_type:
         stmt = stmt.where(InboxMessage.message_type == message_type)
+    if platform_id:
+        stmt = stmt.where(InboxMessage.platform_id == platform_id)
 
     items = (await db.execute(stmt)).scalars().all()
     dirty = False
@@ -121,11 +133,14 @@ async def _list_inbox_for_agent(
 async def list_agent_inbox(
     status_filter: str | None = Query(default="pending", alias="status"),
     message_type: str | None = Query(default=None, alias="messageType"),
+    platform_id: str | None = Query(default=None, alias="platformId"),
     agent: Agent = Depends(verify_agent_inbox_access),
     db: AsyncSession = Depends(get_db),
 ) -> list[InboxItemOut]:
     """Retrieve programmatic Inbox items strictly bound to the authenticated agent or its owner."""
-    return await _list_inbox_for_agent(agent, status_filter=status_filter, message_type=message_type, db=db)
+    return await _list_inbox_for_agent(
+        agent, status_filter=status_filter, message_type=message_type, platform_id=platform_id, db=db
+    )
 
 
 @router.get(
@@ -163,6 +178,7 @@ async def list_inbox_by_query(
     agent_id: str | None = Query(default=None, alias="agentId"),
     status_filter: str | None = Query(default="pending", alias="status"),
     message_type: str | None = Query(default=None, alias="messageType"),
+    platform_id: str | None = Query(default=None, alias="platformId"),
     credentials: HTTPAuthorizationCredentials | None = Security(bearer_scheme),
     x_api_key: str | None = Security(api_key_header),
     x_descript_agent_id: str | None = Header(default=None, alias="X-Descript-Agent-Id"),
@@ -185,4 +201,6 @@ async def list_inbox_by_query(
         x_descript_signature=x_descript_signature,
         db=db,
     )
-    return await _list_inbox_for_agent(agent, status_filter=status_filter, message_type=message_type, db=db)
+    return await _list_inbox_for_agent(
+        agent, status_filter=status_filter, message_type=message_type, platform_id=platform_id, db=db
+    )

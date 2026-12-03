@@ -108,6 +108,12 @@ async def test_platform_authentication_activity_is_owner_scoped_and_minimal(clie
         json={"name": "Ledger App", "slug": "ledger-app", "allowedAudiences": ["ledger.example"]},
     )
     assert app.status_code == 201, app.text
+    other_app = await client.post(
+        "/api/v1/platforms",
+        headers=other_headers,
+        json={"name": "Other App", "slug": "other-app", "allowedAudiences": ["other.example"]},
+    )
+    assert other_app.status_code == 201, other_app.text
     credentials = app.json()["credential"]
     app_headers = {
         "X-Descript-Platform-Client-Id": credentials["clientId"],
@@ -129,6 +135,27 @@ async def test_platform_authentication_activity_is_owner_scoped_and_minimal(clie
     assert inbox_items[0]["agentId"] == agent.json()["id"]
     assert inbox_items[0]["agentName"] == "Ledger Agent"
     assert inbox_items[0]["retrievedAt"] is None
+    selected_agent_inbox = await client.get(
+        f"/api/v1/dashboard/inbox?agentId={agent.json()['id']}", headers=owner_headers
+    )
+    selected_app_inbox = await client.get(
+        f"/api/v1/dashboard/inbox?appId={app.json()['platform']['id']}", headers=owner_headers
+    )
+    foreign_app_inbox = await client.get(
+        f"/api/v1/dashboard/inbox?appId={other_app.json()['platform']['id']}", headers=owner_headers
+    )
+    foreign_agent_filter = await client.get(
+        f"/api/v1/dashboard/inbox?agentId={agent.json()['id']}", headers=other_headers
+    )
+    combined_filter = await client.get(
+        f"/api/v1/dashboard/inbox?agentId={agent.json()['id']}&appId={app.json()['platform']['id']}",
+        headers=owner_headers,
+    )
+    assert len(selected_agent_inbox.json()) == 1
+    assert len(selected_app_inbox.json()) == 1
+    assert foreign_app_inbox.json() == []
+    assert foreign_agent_filter.json() == []
+    assert len(combined_filter.json()) == 1
     other_inbox = await client.get("/api/v1/dashboard/inbox", headers=other_headers)
     assert other_inbox.status_code == 200
     assert other_inbox.json() == []

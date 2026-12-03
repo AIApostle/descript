@@ -24,8 +24,8 @@ from ..models import Agent, AuditEvent, ByteNetwork, Credential, ResidenceReserv
 from ..schemas import (
     AgentBulkCreateRequest,
     AgentCreateRequest,
-    AgentServerProvisionRequest,
     AgentOut,
+    AgentServerProvisionRequest,
     AgentStatusUpdateRequest,
     AgentUpdateRequest,
     AuditEventOut,
@@ -464,22 +464,13 @@ async def update_agent(
     metadata_changed = False
 
     if payload.name is not None and payload.name != agent.name:
-        dup = (
-            await db.execute(
-                select(Agent).where(
-                    Agent.owner_id == actor.user.id,
-                    Agent.name == payload.name,
-                    Agent.id != agent.id,
-                )
-            )
-        ).scalar_one_or_none()
-        if dup is not None:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail={"error": "DUPLICATE_AGENT_NAME", "message": f"Agent '{payload.name}' already exists"},
-            )
-        agent.name = payload.name
-        metadata_changed = True
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "error": "IMMUTABLE_IDENTITY_FIELD",
+                "message": "Agent name, Residence, Network, and address cannot be modified after registration",
+            },
+        )
 
     if payload.description is not None:
         agent.description = payload.description.strip() or None

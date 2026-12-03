@@ -36,7 +36,6 @@ const DEFAULT_REGISTRATION: RegistrationData = {
   byteNetwork: 'atlas',
   residence: '',
   agentType: 'autonomous',
-  capabilities: [],
   credentialLabel: 'Primary Key',
 };
 

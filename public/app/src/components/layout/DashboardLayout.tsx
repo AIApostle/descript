@@ -221,7 +221,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       )}
 
       <div className={`min-h-screen transition-[padding] duration-200 ease-out ${sidebarCollapsed ? 'lg:pl-[76px]' : 'lg:pl-[252px]'}`}>
-        <header className="sticky top-0 z-20 flex min-h-[64px] items-center justify-between gap-4 border-b border-base-200 bg-white/90 px-4 backdrop-blur-md dark:border-base-800 dark:bg-base-950/90 sm:px-7">
+        <header className="sticky top-0 z-20 flex min-h-[64px] flex-wrap items-center justify-between gap-3 border-b border-base-200 bg-white/90 px-4 py-2 backdrop-blur-md dark:border-base-800 dark:bg-base-950/90 sm:px-7">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"

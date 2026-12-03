@@ -94,6 +94,9 @@ with Descript() as client:
     # Retrieve platform-bound authentication requests for this agent
     pending_requests = client.inbox.list(agent_id, keypair)
 
+    # Optionally narrow requests to one App
+    app_requests = client.inbox.list_auth_requests(agent_id, keypair, app_id="plt_...")
+
     for inbox_item in pending_requests:
         challenge = inbox_item.to_challenge()
         proof = client.authentication.sign_challenge(
@@ -192,7 +195,7 @@ kms_signer = CallbackSigner(
 - **Permanent Residences:** A Residence uniquely identifies an agent inside a Network (e.g., `getwell@health.descript.id`).
 - **Registration & availability:** `client.agents.check_residence(network, residence)` checks a normalized name; `client.agents.create(..., residence=...)` atomically reserves it. Availability is advisory because another registration may win the race.
 - **Normalization & invariants:** The SDK normalizes Residence input and the backend enforces uniqueness and permanent reservation within each Network.
-- **Immutability Enforcement:** `client.agents.update()` permits updating mutable display names, descriptions, capabilities, and metadata, while explicitly rejecting attempts to mutate `byte_network` or `residence`.
+- **Immutability Enforcement:** `client.agents.update()` permits updating descriptions and public metadata, while rejecting attempts to change an agent's name, `byte_network`, Residence, or ID.
 
 ---
 
