@@ -397,7 +397,13 @@ function CredentialsDirectory() {
             {credentials.map(({ agent, credential }) => (
               <div className="key-row" key={credential.id}>
                 <Fingerprint /><span><strong>{credential.label || 'Agent key'} · {agent.name}</strong><small>{credential.algorithm} · {truncateMiddle(credential.fingerprint, 18)}</small></span>
-                <span className={`resource-status ${credential.status}`}>{credential.status}</span>
+                <div className="flex items-center gap-2">
+                  <CopyButton text={credential.publicKey} label="Copy Key" copiedMessage="Public key copied" />
+                  {credential.publicKeyPem && (
+                    <CopyButton text={credential.publicKeyPem} label="Copy PEM" copiedMessage="Public key PEM copied" />
+                  )}
+                  <span className={`resource-status ${credential.status}`}>{credential.status}</span>
+                </div>
               </div>
             ))}
           </div>

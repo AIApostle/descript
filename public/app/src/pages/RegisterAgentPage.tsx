@@ -553,11 +553,14 @@ export default function RegisterAgentPage() {
                   </div>
 
                   <div className="rounded-xl bg-base-50 dark:bg-base-950 border border-base-200 dark:border-base-800 p-4 space-y-2">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
                       <span className="text-xs font-medium text-base-500 dark:text-base-400">
                         Public Key (registered on Descript)
                       </span>
-                      <CopyButton text={keypair.publicKey} label="Copy Public Key" />
+                      <div className="flex items-center gap-2">
+                        <CopyButton text={keypair.publicKey} label="Copy Public Key" />
+                        <CopyButton text={keypair.publicKeyPem} label="Copy PEM" />
+                      </div>
                     </div>
                     <div className="font-mono text-xs text-base-800 dark:text-base-200 break-all">
                       {keypair.publicKey}

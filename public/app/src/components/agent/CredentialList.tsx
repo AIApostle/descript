@@ -201,6 +201,11 @@ export const CredentialList: React.FC<CredentialListProps> = ({
 
                   <div className="flex flex-wrap items-center gap-2">
                     <CopyButton
+                      text={cred.publicKey}
+                      label="Copy Public Key"
+                      copiedMessage="Public key copied"
+                    />
+                    <CopyButton
                       text={cred.fingerprint}
                       label="Copy Fingerprint"
                       copiedMessage="Fingerprint copied"
