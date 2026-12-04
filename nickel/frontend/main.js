@@ -1,4 +1,5 @@
-const API = window.NICKEL_API_URL || "http://localhost:8001";
+const isLocal = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+const API = window.NICKEL_API_URL?.trim().replace(/\/+$/, "") || (isLocal ? "http://localhost:8001" : "");
 const root = document.querySelector("#app");
 let token = sessionStorage.getItem("nickel-session") || "";
 
@@ -10,6 +11,9 @@ function node(tag, className, text) {
 }
 
 async function request(path, options = {}) {
+  if (!API) {
+    throw new Error("Nickel API URL is not configured. Set window.NICKEL_API_URL before loading the app.");
+  }
   const response = await fetch(`${API}${path}`, {
     ...options,
     headers: {

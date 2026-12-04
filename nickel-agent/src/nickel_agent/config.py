@@ -26,6 +26,8 @@ class Settings:
     descript_private_key_file: str = ".nickel-agent/agent-key.pem"
     descript_identity_file: str = ".nickel-agent/identity.json"
     nickie_database_url: str = ""
+    nickie_token_secret: str = ""
+    nickie_cors_origins: tuple[str, ...] = ()
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -44,6 +46,15 @@ class Settings:
             google_api_key=os.getenv("GOOGLE_API_KEY", "") or os.getenv("GEMINI_API_KEY", ""),
             gemini_default_model=os.getenv("GEMINI_DEFAULT_MODEL", ""),
             nickie_database_url=os.getenv("NICKIE_DATABASE_URL", ""),
+            nickie_token_secret=os.getenv("NICKIE_TOKEN_SECRET", ""),
+            nickie_cors_origins=tuple(
+                origin.strip()
+                for origin in os.getenv(
+                    "NICKIE_CORS_ORIGINS",
+                    "http://localhost:5174,http://127.0.0.1:5174,http://localhost:3000,http://127.0.0.1:3000,https://usenickie.vercel.app",
+                ).split(",")
+                if origin.strip()
+            ),
             descript_private_key_file=os.getenv(
                 "DESCRIPT_AGENT_PRIVATE_KEY_FILE",
                 ".nickel-agent/agent-key.pem",

@@ -10,6 +10,8 @@ from fastapi.testclient import TestClient
 TEST_DB = Path(__file__).with_name("nickel-test.sqlite3")
 TEST_DB.unlink(missing_ok=True)
 os.environ["NICKEL_DATABASE_PATH"] = str(TEST_DB)
+os.environ["NICKEL_DATABASE_URL"] = ""
+os.environ.setdefault("NICKEL_TOKEN_SECRET", "test-only-nickel-token-secret-value")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from nickel.main import PostgresConnection, app, db, init_db, issue_agent_token

@@ -37,13 +37,16 @@ type ModelResponse = {
   default_model_id: string | null;
   models: ModelOption[];
 };
+type NickieUser = { id: string; name: string; email: string };
+type NickieAuthResponse = { access_token: string; user: NickieUser };
 
-const API = import.meta.env.VITE_NICKEL_AGENT_API ?? "http://localhost:8010";
+const API = import.meta.env.VITE_NICKEL_AGENT_API?.trim().replace(/\/+$/, "") ||
+  (import.meta.env.DEV ? "http://localhost:8010" : "");
 const THREADS_KEY = "nickie-conversations:";
 const MODEL_KEY = "nickie-gemini-model";
 const SESSION_KEY = "nickie-nickel-session";
 const TENANT_KEY = "nickie-nickel-customer";
-const GUEST_SCOPE_KEY = "nickie-guest-scope";
+const ACCOUNT_TOKEN_KEY = "nickie-account-token";
 
 function createId() {
   return globalThis.crypto?.randomUUID?.() ?? `thread-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -53,17 +56,11 @@ function createConversation(): Conversation {
   return { id: createId(), title: "New chat", messages: [], updatedAt: Date.now() };
 }
 
-function getGuestScope() {
-  let scope = sessionStorage.getItem(GUEST_SCOPE_KEY);
-  if (!scope) {
-    scope = `guest-${createId()}`;
-    sessionStorage.setItem(GUEST_SCOPE_KEY, scope);
+function apiUrl(path: string) {
+  if (!API) {
+    throw new Error("Nickie API URL is not configured. Set VITE_NICKEL_AGENT_API in Vercel and redeploy.");
   }
-  return scope;
-}
-
-function getInitialScope() {
-  return sessionStorage.getItem(TENANT_KEY) || getGuestScope();
+  return `${API}${path}`;
 }
 
 function isConversation(value: unknown): value is Conversation {
@@ -100,7 +97,16 @@ export default function App() {
   const [threads, setThreads] = useState<Conversation[]>([]);
   const [activeThreadId, setActiveThreadId] = useState("");
   const [threadsReady, setThreadsReady] = useState(false);
-  const [tenantScope, setTenantScope] = useState(getInitialScope);
+  const [tenantScope, setTenantScope] = useState("");
+  const [nickieToken, setNickieToken] = useState(() => sessionStorage.getItem(ACCOUNT_TOKEN_KEY) ?? "");
+  const [nickieUser, setNickieUser] = useState<NickieUser | null>(null);
+  const [accountReady, setAccountReady] = useState(false);
+  const [accountMode, setAccountMode] = useState<"register" | "login">("register");
+  const [accountName, setAccountName] = useState("");
+  const [accountEmail, setAccountEmail] = useState("");
+  const [accountPassword, setAccountPassword] = useState("");
+  const [accountLoading, setAccountLoading] = useState(false);
+  const [accountError, setAccountError] = useState("");
   const [storageWarning, setStorageWarning] = useState("");
   const [models, setModels] = useState<ModelOption[]>([]);
   const [selectedModel, setSelectedModel] = useState("");
@@ -130,7 +136,7 @@ export default function App() {
     setModelsLoading(true);
     setModelsError("");
     try {
-      const response = await fetch(`${API}/api/v1/models`);
+      const response = await fetch(apiUrl("/api/v1/models"));
       const body: unknown = await response.json();
       if (!response.ok) throw new Error(readableError(body, "Gemini models could not be loaded."));
       const result = body as ModelResponse;
@@ -158,6 +164,67 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
+    if (!nickieToken) {
+      setNickieUser(null);
+      setTenantScope("");
+      setAccountReady(true);
+      return () => {
+        cancelled = true;
+      };
+    }
+    if (!API) {
+      sessionStorage.removeItem(ACCOUNT_TOKEN_KEY);
+      setNickieToken("");
+      setAccountError("Nickie API URL is not configured. Set VITE_NICKEL_AGENT_API in Vercel and redeploy.");
+      setAccountReady(true);
+      return () => {
+        cancelled = true;
+      };
+    }
+    setAccountReady(false);
+    fetch(apiUrl("/api/v1/auth/me"), {
+      headers: { Authorization: `Bearer ${nickieToken}` },
+    })
+      .then(async (response) => {
+        const body: unknown = await response.json();
+        if (!response.ok) throw new Error(readableError(body, "Your Nickie session has expired."));
+        const user = (body as { user?: NickieUser }).user;
+        if (!user || typeof user.id !== "string") throw new Error("Nickie returned an invalid account.");
+        return user;
+      })
+      .then((user) => {
+        if (!cancelled) {
+          setNickieUser(user);
+          setTenantScope(user.id);
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          sessionStorage.removeItem(ACCOUNT_TOKEN_KEY);
+          setNickieToken("");
+          setNickieUser(null);
+          setTenantScope("");
+          setAccountError(error instanceof Error ? error.message : "Your Nickie session has expired.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setAccountReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [nickieToken]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!tenantScope || !nickieToken) {
+      setThreads([]);
+      setActiveThreadId("");
+      setThreadsReady(true);
+      return () => {
+        cancelled = true;
+      };
+    }
     setThreadsReady(false);
     let restored: Conversation[] = [];
     try {
@@ -178,41 +245,37 @@ export default function App() {
       setThreadsReady(true);
     };
 
-    if (!agentSession) {
-      applyThreads(cached);
-    } else {
-      fetch(`${API}/api/v1/agent/conversations`, {
-        headers: { Authorization: `Bearer ${agentSession}` },
+    fetch(apiUrl("/api/v1/agent/conversations"), {
+      headers: { Authorization: `Bearer ${nickieToken}` },
+    })
+      .then(async (response) => {
+        const body: unknown = await response.json();
+        if (!response.ok) throw new Error(readableError(body, "Conversation history could not be loaded."));
+        const items = (body as { conversations?: Array<{ id: string; title: string; updated_at: string }> }).conversations;
+        if (!Array.isArray(items)) throw new Error("Nickie returned invalid conversation history.");
+        const fromCache = new Map(cached.map((thread) => [thread.id, thread]));
+        return items.map((item) => ({
+          id: item.id,
+          title: item.title,
+          messages: fromCache.get(item.id)?.messages ?? [],
+          updatedAt: Date.parse(item.updated_at) || Date.now(),
+        }));
       })
-        .then(async (response) => {
-          const body: unknown = await response.json();
-          if (!response.ok) throw new Error(readableError(body, "Conversation history could not be loaded."));
-          const items = (body as { conversations?: Array<{ id: string; title: string; updated_at: string }> }).conversations;
-          if (!Array.isArray(items)) throw new Error("Nickie returned invalid conversation history.");
-          const fromCache = new Map(cached.map((thread) => [thread.id, thread]));
-          return items.map((item) => ({
-            id: item.id,
-            title: item.title,
-            messages: fromCache.get(item.id)?.messages ?? [],
-            updatedAt: Date.parse(item.updated_at) || Date.now(),
-          }));
-        })
-        .then(applyThreads)
-        .catch((error) => {
-          if (!cancelled) {
-            setStorageWarning(error instanceof Error ? error.message : "Conversation history could not be loaded.");
-            applyThreads(cached);
-          }
-        });
-    }
+      .then(applyThreads)
+      .catch((error) => {
+        if (!cancelled) {
+          setStorageWarning(error instanceof Error ? error.message : "Conversation history could not be loaded.");
+          applyThreads(cached);
+        }
+      });
 
     return () => {
       cancelled = true;
     };
-  }, [tenantScope, agentSession]);
+  }, [tenantScope, nickieToken]);
 
   useEffect(() => {
-    if (!threadsReady) return;
+    if (!threadsReady || !tenantScope) return;
     try {
       localStorage.setItem(`${THREADS_KEY}${tenantScope}`, JSON.stringify(threads));
     } catch {
@@ -221,10 +284,10 @@ export default function App() {
   }, [threads, threadsReady, tenantScope]);
 
   useEffect(() => {
-    if (!agentSession || !activeThreadId || sendingThreadId === activeThreadId) return;
+    if (!nickieToken || !activeThreadId || sendingThreadId === activeThreadId) return;
     let cancelled = false;
-    fetch(`${API}/api/v1/agent/conversations/${encodeURIComponent(activeThreadId)}`, {
-      headers: { Authorization: `Bearer ${agentSession}` },
+    fetch(apiUrl(`/api/v1/agent/conversations/${encodeURIComponent(activeThreadId)}`), {
+      headers: { Authorization: `Bearer ${nickieToken}` },
     })
       .then(async (response) => {
         if (response.status === 404) return null;
@@ -247,7 +310,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [agentSession, activeThreadId, sendingThreadId]);
+  }, [nickieToken, activeThreadId, sendingThreadId]);
 
   useEffect(() => {
     void refreshModels();
@@ -263,8 +326,17 @@ export default function App() {
   }, [selectedModel]);
 
   useEffect(() => {
+    if (!API) {
+      setAgentStatus({
+        state: "configuration_required",
+        agent_id: "",
+        agent_address: "",
+        error: "Nickie API URL is not configured.",
+      });
+      return;
+    }
     let cancelled = false;
-    fetch(`${API}/api/v1/agent/status`)
+    fetch(apiUrl("/api/v1/agent/status"))
       .then(async (response) => {
         const body = await response.json();
         if (!response.ok) throw new Error(readableError(body, "Nickie status is unavailable."));
@@ -313,7 +385,7 @@ export default function App() {
     setAuthLoading(true);
     setAuthError("");
     try {
-      const response = await fetch(`${API}/api/v1/agent/authenticate`, {
+      const response = await fetch(apiUrl("/api/v1/agent/authenticate"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ customer_id: customerId.trim() || null }),
@@ -329,7 +401,6 @@ export default function App() {
       setThreads([]);
       setActiveThreadId("");
       setThreadsReady(false);
-      setTenantScope(customer);
       setAgentSession(session);
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : "Nickel authentication failed.");
@@ -344,9 +415,54 @@ export default function App() {
     setThreads([]);
     setActiveThreadId("");
     setThreadsReady(false);
-    setTenantScope(getGuestScope());
     setAgentSession("");
     setAuthError("");
+  }
+
+  async function submitAccount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAccountLoading(true);
+    setAccountError("");
+    try {
+      const response = await fetch(apiUrl(
+        accountMode === "register" ? "/api/v1/auth/register" : "/api/v1/auth/login",
+      ), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(accountMode === "register" ? { name: accountName } : {}),
+          email: accountEmail,
+          password: accountPassword,
+        }),
+      });
+      const body: unknown = await response.json();
+      if (!response.ok) throw new Error(readableError(body, "Could not sign in to Nickie."));
+      const result = body as NickieAuthResponse;
+      if (!result.access_token || !result.user?.id) throw new Error("Nickie returned an invalid account session.");
+      sessionStorage.setItem(ACCOUNT_TOKEN_KEY, result.access_token);
+      setNickieUser(result.user);
+      setNickieToken(result.access_token);
+      setTenantScope(result.user.id);
+      setThreads([]);
+      setActiveThreadId("");
+      setThreadsReady(false);
+      setAccountPassword("");
+    } catch (error) {
+      setAccountError(error instanceof Error ? error.message : "Could not sign in to Nickie.");
+    } finally {
+      setAccountLoading(false);
+    }
+  }
+
+  function signOutAccount() {
+    sessionStorage.removeItem(ACCOUNT_TOKEN_KEY);
+    setNickieToken("");
+    setNickieUser(null);
+    setTenantScope("");
+    setThreads([]);
+    setActiveThreadId("");
+    setThreadsReady(false);
+    disconnect();
   }
 
   async function sendMessage(rawMessage: string, retry = false) {
@@ -372,9 +488,12 @@ export default function App() {
     }
 
     try {
-      const response = await fetch(`${API}/api/v1/agent/chat`, {
+      const response = await fetch(apiUrl("/api/v1/agent/chat"), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${nickieToken}`,
+        },
         body: JSON.stringify({
           message,
           model_id: selectedModel,
@@ -439,6 +558,94 @@ export default function App() {
 
   const hasMessages = messages.length > 0;
   const connected = Boolean(agentSession);
+
+  if (!accountReady) {
+    return <main className="account-page"><p className="account-loading">Loading your Nickie account...</p></main>;
+  }
+
+  if (!nickieUser) {
+    return (
+      <main className="account-page">
+        <section className="account-card" aria-labelledby="account-title">
+          <a className="brand account-brand" href="/" aria-label="Nickie home">
+            <span className="brand-mark">N</span>
+            <span>nickie</span>
+          </a>
+          <p className="account-eyebrow">YOUR FINANCIAL AGENT</p>
+          <h1 id="account-title">{accountMode === "register" ? "Create your Nickie account" : "Welcome back"}</h1>
+          <p className="account-intro">
+            Sign in to keep your conversations private and available across sessions.
+            Nickel banking access is connected separately.
+          </p>
+          {!API && (
+            <p className="account-error" role="alert">
+              Nickie server URL is not set. Add VITE_NICKEL_AGENT_API to the Vercel project settings and redeploy.
+            </p>
+          )}
+          {accountError && <p className="account-error" role="alert">{accountError}</p>}
+          <form className="account-form" onSubmit={(event) => void submitAccount(event)}>
+            {accountMode === "register" && (
+              <label>
+                Name
+                <input
+                  autoComplete="name"
+                  value={accountName}
+                  onChange={(event) => setAccountName(event.target.value)}
+                  maxLength={120}
+                  required
+                />
+              </label>
+            )}
+            <label>
+              Email
+              <input
+                type="email"
+                autoComplete="email"
+                value={accountEmail}
+                onChange={(event) => setAccountEmail(event.target.value)}
+                maxLength={254}
+                required
+              />
+            </label>
+            <label>
+              Password
+              <input
+                type="password"
+                autoComplete={accountMode === "register" ? "new-password" : "current-password"}
+                value={accountPassword}
+                onChange={(event) => setAccountPassword(event.target.value)}
+                minLength={accountMode === "register" ? 10 : 1}
+                maxLength={256}
+                required
+              />
+              {accountMode === "register" && <small>Use at least 10 characters.</small>}
+            </label>
+            <button className="account-submit" type="submit" disabled={accountLoading || !API}>
+              {accountLoading
+                ? "Please wait..."
+                : accountMode === "register" ? "Create account" : "Sign in"}
+            </button>
+          </form>
+          <p className="account-switch">
+            {accountMode === "register" ? "Already have an account?" : "New to Nickie?"}
+            <button
+              type="button"
+              onClick={() => {
+                setAccountMode(accountMode === "register" ? "login" : "register");
+                setAccountError("");
+              }}
+            >
+              {accountMode === "register" ? "Sign in" : "Create an account"}
+            </button>
+          </p>
+          <p className="account-attribution">
+            <img src="/descript-logo.png" alt="" />
+            Agent identity secured by Descript
+          </p>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <div className="workspace">
@@ -506,6 +713,10 @@ export default function App() {
           <div className="sidebar-footer">
             <img src="/descript-logo.png" alt="" />
             <span>Identity secured by Descript</span>
+          </div>
+          <div className="account-footer">
+            <span title={nickieUser.email}>{nickieUser.name}</span>
+            <button className="text-button" onClick={signOutAccount}>Sign out</button>
           </div>
         </div>
       </aside>

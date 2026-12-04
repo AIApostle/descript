@@ -12,7 +12,7 @@ uv sync
 cp .env.example .env
 ```
 
-Set `GOOGLE_API_KEY` and the Descript settings in `.env`, then run the backend:
+Set `GOOGLE_API_KEY`, `NICKIE_DATABASE_URL`, `NICKIE_TOKEN_SECRET` (at least 32 random characters), and the Descript settings in `.env`, then run the backend:
 
 ```bash
 uv run uvicorn nickel_agent.main:app --reload --port 8010
@@ -27,10 +27,13 @@ npm run dev
 ```
 
 Open `http://localhost:5174`.
+Set `VITE_NICKEL_AGENT_API` in `frontend/.env.local` when the backend is not at `http://localhost:8010`. Production builds require this URL; the browser never falls back to localhost outside development.
 
 ## Gemini models
 
 Nickie's backend uses `strands-agents[gemini]`. The frontend requests the models available to the configured Google API key from Google's Gemini Models API. It displays Gemini models that support `generateContent`; the selected model ID is sent to Strands for each chat turn. The Google API key stays on the backend and is never sent to the browser.
+
+Nickie sign-up/sign-in is separate from Nickel customer login. Nickie conversations are partitioned by Nickie account; connect Nickel separately when you want to use banking actions. Passwords are stored as scrypt hashes, and account sessions are signed with `NICKIE_TOKEN_SECRET`.
 
 Set `GEMINI_DEFAULT_MODEL` only if you want to prefer one model that is present in Google's current response. Otherwise, Nickie chooses from the live list. Use the model selector to change models, or refresh it to check Google's current availability.
 If a model request fails before a Nickel tool runs, Nickie tries the configured default and other available Gemini models. It stops retrying after a tool starts so a failed response cannot repeat a banking action.
@@ -48,7 +51,10 @@ The private key remains in Nickie's local runtime and is never sent to Nickel or
 - `GOOGLE_API_KEY`: Google Gemini API key. `GEMINI_API_KEY` is accepted as an alternative.
 - `GEMINI_DEFAULT_MODEL`: Optional preferred model ID, checked against Google's live model list.
 - `NICKEL_API_URL`: Nickel backend URL.
-- `NICKIE_DATABASE_URL`: Nickie's runtime URL for the shared Postgres database, using the restricted `nickie_runtime` role. Tenant history is only persisted after Nickel verifies the agent session.
+- `NICKIE_DATABASE_URL`: Nickie's runtime URL for the shared Postgres database, using the restricted `nickie_runtime` role. User accounts and conversation history are stored in the `nickie` schema.
+- `NICKIE_TOKEN_SECRET`: Random secret of at least 32 characters used to sign Nickie user sessions. Keep it private and separate from Nickel's signing secret.
+- `NICKIE_CORS_ORIGINS`: Comma-separated browser origins allowed to call the Nickie API. The default includes `https://usenickie.vercel.app`.
+- `VITE_NICKEL_AGENT_API`: Public Nickie backend URL configured in Vercel's project environment. This is a URL, not a secret.
 - `NICKEL_AUDIENCE`: Audience configured for Nickel's Descript platform credential.
 - `DESCRIPT_API_KEY`: Descript developer API key or environment credential.
 - `DESCRIPT_AGENT_ID`: Registered immutable Descript Agent ID.
@@ -59,6 +65,6 @@ The private key remains in Nickie's local runtime and is never sent to Nickel or
 
 When auto-registering, Nickie stores its generated key and identity under `.nickel-agent/` with owner-only permissions. Keep that directory on persistent local storage and never publish or send the private key to Nickel or Gemini.
 
-Nickie and Nickel use separate schemas and restricted runtime roles in the shared Postgres database. Apply `migrations/001_nickie_tenant_schema.sql` followed by `migrations/002_runtime_role_grants.sql` to a development branch before configuring tenant history. Use the pooled connection URL for runtime traffic. Migrations should be applied with a direct connection.
+Nickie and Nickel use separate schemas and restricted runtime roles in the shared Postgres database. Apply `migrations/001_nickie_tenant_schema.sql`, `migrations/002_runtime_role_grants.sql`, and `migrations/003_nickie_accounts.sql` to a development branch. Use the pooled connection URL for runtime traffic and a direct connection for migrations.
 
-Conversation state is scoped to the customer ID returned by Nickel after validating the agent session. Nickie's RLS policies enforce the same tenant boundary. Unauthenticated guest chat remains isolated to the current browser session.
+Nickie accounts are distinct from Nickel customer accounts. Nickie chat history is scoped to the signed-in Nickie user and protected by RLS; linking Nickel is a separate, explicit agent authorization. Configure the Vercel frontend URL in `NICKIE_CORS_ORIGINS` if it differs from the default.

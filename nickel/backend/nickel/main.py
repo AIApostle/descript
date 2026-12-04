@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 DB_PATH = Path(os.getenv("NICKEL_DATABASE_PATH", ROOT / "nickel.sqlite3"))
 DATABASE_URL = os.getenv("NICKEL_DATABASE_URL", "")
-TOKEN_SECRET = os.getenv("NICKEL_TOKEN_SECRET", "local-development-only-change-me").encode()
+TOKEN_SECRET = os.getenv("NICKEL_TOKEN_SECRET", "").encode()
 INITIAL_BALANCE = 2_500_000  # ₦25,000.00 in kobo
 DESCRIPT_AUDIENCE = os.getenv("NICKEL_DESCRIPT_AUDIENCE", "nickel.example.com")
 DESCRIPT_PLATFORM_ID = os.getenv("DESCRIPT_PLATFORM_ID")
@@ -299,25 +299,33 @@ def check_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(password_hash(password, bytes.fromhex(salt_hex)).split(":")[1], digest_hex)
 
 
+def _require_token_secret() -> bytes:
+    if len(TOKEN_SECRET) < 32:
+        raise HTTPException(503, "Configure NICKEL_TOKEN_SECRET with at least 32 random characters")
+    return TOKEN_SECRET
+
+
 def issue_token(customer_id: str) -> str:
+    secret = _require_token_secret()
     payload = json.dumps({"sub": customer_id, "exp": int(time.time()) + 60 * 60 * 24 * 7}, separators=(",", ":")).encode()
     body = secrets.base64.urlsafe_b64encode(payload).rstrip(b"=") if hasattr(secrets, "base64") else None
     # Keep the token format compact and dependency free.
     import base64
     body = base64.urlsafe_b64encode(payload).rstrip(b"=")
-    signature = hmac.new(TOKEN_SECRET, body, hashlib.sha256).digest()
+    signature = hmac.new(secret, body, hashlib.sha256).digest()
     return (body + b"." + base64.urlsafe_b64encode(signature).rstrip(b"=")).decode()
 
 
 async def current_customer(
     authorization: Annotated[str | None, Header()] = None,
 ) -> AsyncIterator[dict]:
+    secret = _require_token_secret()
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "Sign in to continue")
     import base64
     try:
         body, signature = authorization[7:].encode().split(b".", 1)
-        expected = hmac.new(TOKEN_SECRET, body, hashlib.sha256).digest()
+        expected = hmac.new(secret, body, hashlib.sha256).digest()
         if not hmac.compare_digest(base64.urlsafe_b64decode(signature + b"=" * (-len(signature) % 4)), expected):
             raise ValueError
         payload = json.loads(base64.urlsafe_b64decode(body + b"=" * (-len(body) % 4)))
@@ -339,10 +347,11 @@ Customer = Annotated[dict, Depends(current_customer)]
 
 
 def issue_agent_token(session_id: str) -> str:
+    secret = _require_token_secret()
     payload = json.dumps({"sid": session_id, "exp": int(time.time()) + 60 * 30}, separators=(",", ":")).encode()
     import base64
     body = base64.urlsafe_b64encode(payload).rstrip(b"=")
-    signature = hmac.new(TOKEN_SECRET, body, hashlib.sha256).digest()
+    signature = hmac.new(secret, body, hashlib.sha256).digest()
     return (body + b"." + base64.urlsafe_b64encode(signature).rstrip(b"=")).decode()
 
 
@@ -357,12 +366,13 @@ def _get_customer_for_request(customer_id: str):
 async def current_agent(
     authorization: Annotated[str | None, Header()] = None,
 ) -> AsyncIterator[dict]:
+    secret = _require_token_secret()
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "Descript-authenticated agent session required")
     import base64
     try:
         body, signature = authorization[7:].encode().split(b".", 1)
-        expected = hmac.new(TOKEN_SECRET, body, hashlib.sha256).digest()
+        expected = hmac.new(secret, body, hashlib.sha256).digest()
         if not hmac.compare_digest(base64.urlsafe_b64decode(signature + b"=" * (-len(signature) % 4)), expected):
             raise ValueError
         payload = json.loads(base64.urlsafe_b64decode(body + b"=" * (-len(body) % 4)))
@@ -415,6 +425,7 @@ def health():
 
 @app.post("/api/v1/auth/register", status_code=201)
 def register(body: RegisterBody):
+    _require_token_secret()
     customer_id, account_id, now = str(uuid.uuid4()), str(uuid.uuid4()), int(time.time())
     number = "10" + str(secrets.randbelow(10**8)).zfill(8)
     with tenant_scope(customer_id), db() as conn:
@@ -438,6 +449,7 @@ def register(body: RegisterBody):
 
 @app.post("/api/v1/auth/login")
 def login(body: LoginBody):
+    _require_token_secret()
     with auth_lookup_scope(body.email.lower()), db() as conn:
         row = conn.execute("SELECT * FROM customers WHERE email=?", (body.email.lower(),)).fetchone()
         if row is None or not check_password(body.password, row["password_hash"]):
