@@ -9,6 +9,28 @@ Nickel is an independent simulated banking application defined in [PRD.md](./PRD
 - `backend/pyproject.toml` defines Nickel's dependencies, including FastAPI, Uvicorn, Pydantic, SQLAlchemy, PyJWT, psycopg, and `descript-sdk`.
 - Nickie is a separate application in the sibling `../nickel-agent/` directory. It has its own FastAPI service, `pyproject.toml`, configuration, and runtime dependencies. The two backends are separate processes; the shared Descript SDK is the integration library, not a shared application backend.
 
+## Host the API on Render
+
+Create a **Native Python web service** for Nickel with these settings:
+
+| Render setting | Value |
+| --- | --- |
+| Root Directory | `nickel/backend` |
+| Build Command | `uv sync --frozen` |
+| Start Command | `uv run uvicorn nickel.main:app --host 0.0.0.0 --port $PORT` |
+| Health Check Path | `/health` |
+
+`backend/uv.lock` is already in this root, so Render detects and installs `uv`. The SDK source is in the sibling `sdk/` directory. Native Render services can read files outside the root directory; Docker services cannot. If using build filters, include both `nickel/backend/**` and `sdk/**` so SDK changes also trigger a deploy. See [Render monorepo support](https://render.com/docs/monorepo-support) and [Render's uv setup](https://render.com/docs/uv-version).
+
+Add these values in the Render service's Environment settings, not in source control:
+
+- `NICKEL_DATABASE_URL` and `NICKEL_TOKEN_SECRET`.
+- `DESCRIPT_PLATFORM_ID`, `DESCRIPT_PLATFORM_CLIENT_ID`, `DESCRIPT_PLATFORM_CLIENT_SECRET`, and `DESCRIPT_ENVIRONMENT`.
+- `NICKEL_CORS_ORIGINS` set to the deployed Nickel frontend origin.
+- `NICKEL_DESCRIPT_AUDIENCE` set to the same audience Nickie uses as `NICKEL_AUDIENCE`.
+
+After deployment, set `window.NICKEL_API_URL` in the Nickel frontend before `main.js` loads, using the public URL of this service.
+
 ## Descript SDK integration (Nickel backend)
 
 Nickel's backend imports `Descript` and `AuthenticationProof` from the local `descript-sdk` package. The package is installed as an editable local dependency from `../../sdk` in `backend/pyproject.toml`.

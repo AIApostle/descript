@@ -11,6 +11,28 @@ Nickie's Descript identity is distinct from a human customer's identity. A user 
 - `pyproject.toml` defines Nickie's backend dependencies, including FastAPI, Uvicorn, Pydantic, HTTPX, psycopg, Strands Agents with Gemini, and `descript-sdk`.
 - Nickel's backend is a separate service in the sibling `../nickel/backend/` directory, with its own `pyproject.toml`, configuration, dependencies, and database access role. The apps share the local Descript SDK package, not their backend runtimes.
 
+## Host the API on Render
+
+Create a separate **Native Python web service** for Nickie with these settings:
+
+| Render setting | Value |
+| --- | --- |
+| Root Directory | `nickel-agent` |
+| Build Command | `uv sync --frozen` |
+| Start Command | `uv run uvicorn nickel_agent.main:app --host 0.0.0.0 --port $PORT` |
+| Health Check Path | `/health` |
+
+`uv.lock` is already in this root, so Render detects and installs `uv`. The SDK source is in the sibling `sdk/` directory. Use Render's native Python runtime because Docker services cannot read files outside their root directory. If using build filters, include both `nickel-agent/**` and `sdk/**` so SDK changes also trigger a deploy. See [Render monorepo support](https://render.com/docs/monorepo-support) and [Render's uv setup](https://render.com/docs/uv-version).
+
+Set these service-specific values in Render's Environment settings:
+
+- `GOOGLE_API_KEY`, `NICKIE_DATABASE_URL`, and `NICKIE_TOKEN_SECRET`.
+- `NICKEL_API_URL` to the public Nickel API URL from its Render service.
+- `NICKIE_CORS_ORIGINS` to the Nickie frontend origin, currently `https://usenickie.vercel.app`.
+- Descript credentials and identity settings from the Configuration section below. Keep the private key in Render's secret environment values, not in the frontend.
+
+In the Nickie Vercel project, set `VITE_NICKEL_AGENT_API` to the public URL of this Nickie API service, then redeploy the frontend.
+
 ## Run locally
 
 ```bash
