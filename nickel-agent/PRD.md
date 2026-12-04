@@ -38,9 +38,11 @@ The primary user asks Nickie for financial help through a conversational interfa
 
 - Provide a dedicated chat interface with separate conversations, saved locally in the browser.
 - Keep the chat workspace simple, with registered apps and past conversations grouped in the sidebar.
-- Show Nickel as the registered banking app and let users connect or disconnect it from the app list.
-- Offer a model selector populated from Google's live Gemini Models API response for the configured backend key.
-- List Gemini models available to that key that support `generateContent`; do not hardcode a static catalog.
+- Show Nickel as the registered banking app and provide connection controls in Settings.
+- Keep the Descript Agent ID and address visible in Settings, with a copy action for the public ID.
+- Keep private keys and model selection on the backend; never request or display an agent bank password.
+- Stream meaningful agent and Nickel action updates into the active conversation.
+- Discover Gemini models available to the backend key and retry other available models when a model fails before a banking tool runs.
 - Run all Gemini requests and Strands orchestration on Nickie's backend.
 - Keep Google and Descript credentials out of the frontend and model context.
 - Persist Strands conversation state by chat thread and authenticated Nickel session, without sharing state across customers.
@@ -63,8 +65,9 @@ The primary user asks Nickie for financial help through a conversational interfa
 
 - A user can start a new conversation and return to saved local conversations.
 - The sidebar shows Nickel under registered apps and provides access to past conversations.
-- Available Gemini models load from Google's API and can be selected in the chat.
-- The selected model is passed to Strands for each conversation turn.
+- The frontend does not receive model IDs and has no model selector.
+- The backend uses its configured default model and falls back through Google's currently available Gemini models.
+- Agent action updates are visible while a request is still in progress.
 - A user can ask Nickie to open an agent-owned Nickel account and see the account returned by Nickel.
 - Repeating the request does not create a second account.
 - Account opening fails when Descript identity proof or Nickel platform verification fails.

@@ -8,7 +8,7 @@ from nickel_agent.config import Settings
 from nickel_agent.descript_auth import DescriptAgentAuthenticator
 
 
-def test_gemini_runtime_uses_selected_model_and_scoped_session(monkeypatch):
+def test_gemini_runtime_uses_backend_default_and_scoped_session(monkeypatch):
     settings = Settings(
         nickel_api_url="http://nickel.test",
         nickel_audience="nickel.example.com",
@@ -36,6 +36,7 @@ def test_gemini_runtime_uses_selected_model_and_scoped_session(monkeypatch):
 
         def __call__(self, message, invocation_state):
             captured["invocation_state"] = invocation_state
+            invocation_state["event_callback"]({"type": "action", "message": "Checking Nickel accounts"})
             return f"Handled: {message}"
 
     monkeypatch.setattr(runtime_module, "GeminiModel", FakeGeminiModel)
@@ -49,7 +50,8 @@ def test_gemini_runtime_uses_selected_model_and_scoped_session(monkeypatch):
     )
 
     runtime = AgentRuntime(settings, "customer-agent-session")
-    result = runtime.respond("Open my Nickel account", "thread-123", "gemini-2.5-flash")
+    events: list[dict[str, str]] = []
+    result = runtime.respond("Open my Nickel account", "thread-123", events.append)
 
     model = captured["model"]
     agent = captured["agent"]
@@ -57,11 +59,10 @@ def test_gemini_runtime_uses_selected_model_and_scoped_session(monkeypatch):
     assert agent["name"] == "Nickie"
     assert captured["invocation_state"]["agent_session"] == "customer-agent-session"
     assert captured["agent"]["session_manager"]["session_id"].endswith("-thread-123")
+    assert events == [{"type": "action", "message": "Checking Nickel accounts"}]
     assert result == {
         "message": "Handled: Open my Nickel account",
         "tool_calls": [],
-        "model_id": "gemini-2.5-flash",
-        "model_fallback": False,
     }
 
 
@@ -107,21 +108,13 @@ def test_gemini_runtime_falls_back_through_available_models(monkeypatch):
         lambda _api_key: [{"id": "gemini-default"}, {"id": "gemini-available"}],
     )
 
-    result = AgentRuntime(settings).respond(
-        "Hello",
-        "thread-456",
-        "gemini-selected",
-        ["gemini-ui-fallback", "gemini-available"],
-    )
+    result = AgentRuntime(settings).respond("Hello", "thread-456")
 
     assert attempts == [
-        "gemini-selected",
         "gemini-default",
-        "gemini-ui-fallback",
         "gemini-available",
     ]
-    assert result["model_id"] == "gemini-available"
-    assert result["model_fallback"] is True
+    assert result == {"message": "Recovered with fallback", "tool_calls": []}
 
 
 def test_gemini_runtime_does_not_retry_after_tool_starts(monkeypatch):
@@ -166,9 +159,9 @@ def test_gemini_runtime_does_not_retry_after_tool_starts(monkeypatch):
     )
 
     with pytest.raises(httpx.ConnectError, match="failed after a tool call"):
-        AgentRuntime(settings, "verified-session").respond("Transfer", "thread-789", "gemini-selected")
+        AgentRuntime(settings, "verified-session").respond("Transfer", "thread-789")
 
-    assert attempts == ["gemini-selected"]
+    assert attempts == ["gemini-default"]
 
 
 def test_gemini_runtime_reports_exhausted_model_candidates(monkeypatch):
@@ -211,10 +204,10 @@ def test_gemini_runtime_reports_exhausted_model_candidates(monkeypatch):
         lambda _api_key: [{"id": "gemini-a"}, {"id": "gemini-b"}],
     )
 
-    with pytest.raises(GeminiModelsUnavailable, match="All 3 available Gemini model attempts failed"):
-        AgentRuntime(settings).respond("Hello", "thread-999", "gemini-selected")
+    with pytest.raises(GeminiModelsUnavailable, match="All 2 available Gemini model attempts failed"):
+        AgentRuntime(settings).respond("Hello", "thread-999")
 
-    assert attempts == ["gemini-selected", "gemini-a", "gemini-b"]
+    assert attempts == ["gemini-a", "gemini-b"]
 
 
 def test_authenticator_signs_only_the_requested_challenge(monkeypatch):

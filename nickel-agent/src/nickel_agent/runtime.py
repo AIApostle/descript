@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import re
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -42,15 +43,12 @@ class AgentRuntime:
         self,
         message: str,
         conversation_id: str,
-        model_id: str,
-        fallback_model_ids: list[str] | None = None,
+        on_event: Callable[[dict[str, str]], None] | None = None,
     ) -> dict[str, Any]:
         if not self.settings.google_api_key:
             raise ValueError("Configure GOOGLE_API_KEY before starting a Gemini conversation")
-        if not re.fullmatch(r"gemini-[A-Za-z0-9._-]{1,120}", model_id):
-            raise ValueError("Select an available Google Gemini model")
 
-        candidates = self._model_candidates(model_id, fallback_model_ids or [])
+        candidates = self._model_candidates()
         principal = hashlib.sha256((self.agent_session or "public").encode()).hexdigest()[:20]
         tool_activity: list[dict[str, str]] = []
         invocation_state: dict[str, Any] = {
@@ -58,6 +56,8 @@ class AgentRuntime:
             "nickel_url": self.settings.nickel_api_url,
             "tool_call_started": False,
         }
+        if on_event is not None:
+            invocation_state["event_callback"] = on_event
         failures: list[Exception] = []
 
         for candidate in candidates:
@@ -124,29 +124,32 @@ class AgentRuntime:
             return {
                 "message": str(result),
                 "tool_calls": tool_activity,
-                "model_id": candidate,
-                "model_fallback": candidate != model_id,
             }
 
         raise GeminiModelsUnavailable(
             f"All {len(candidates)} available Gemini model attempts failed. Check Google API access and try again."
         ) from (failures[-1] if failures else None)
 
-    def _model_candidates(self, selected_model: str, supplied_fallbacks: list[str]) -> list[str]:
-        ordered = [selected_model]
-        if re.fullmatch(r"gemini-[A-Za-z0-9._-]{1,120}", self.settings.gemini_default_model):
-            ordered.append(self.settings.gemini_default_model)
-        ordered.extend(
-            candidate
-            for candidate in supplied_fallbacks
-            if re.fullmatch(r"gemini-[A-Za-z0-9._-]{1,120}", candidate)
-        )
+    def _model_candidates(self) -> list[str]:
+        configured = self.settings.gemini_default_model
+        ordered = [configured] if re.fullmatch(r"gemini-[A-Za-z0-9._-]{1,120}", configured) else []
         try:
             available = list_available_gemini_models(self.settings.google_api_key)
         except (httpx.HTTPError, ValueError) as exc:
             logger.warning("Gemini fallback catalog unavailable: %s", exc.__class__.__name__)
-            return list(dict.fromkeys(ordered))
+            if ordered:
+                return ordered
+            raise GeminiModelsUnavailable(
+                "Nickie could not load Google's available models. Configure GEMINI_DEFAULT_MODEL on the API host or try again."
+            ) from exc
 
-        available_ids = [model["id"] for model in available]
+        available_ids = [
+            model["id"]
+            for model in available
+            if re.fullmatch(r"gemini-[A-Za-z0-9._-]{1,120}", model["id"])
+        ]
         ordered.extend(available_ids)
-        return list(dict.fromkeys(ordered))
+        candidates = list(dict.fromkeys(ordered))
+        if not candidates:
+            raise GeminiModelsUnavailable("Google did not report any Gemini models available to Nickie.")
+        return candidates

@@ -1,5 +1,7 @@
+import json
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 from types import SimpleNamespace
 
 from nickel_agent import main
@@ -21,9 +23,11 @@ def test_chat_persists_to_nickie_user_and_verifies_nickel_session(monkeypatch):
         def __init__(self, _settings, session):
             observed["runtime_session"] = session
 
-        def respond(self, message, conversation_id, model_id, fallback_model_ids):
-            observed["respond"] = (message, conversation_id, model_id, fallback_model_ids)
-            return {"message": "Hello", "model_id": model_id}
+        def respond(self, message, conversation_id, on_event=None):
+            observed["respond"] = (message, conversation_id)
+            if on_event:
+                on_event({"type": "action", "message": "Opening Nickel account"})
+            return {"message": "Hello"}
 
     class FakeConversationStore:
         def __init__(self, database_url):
@@ -47,20 +51,31 @@ def test_chat_persists_to_nickie_user_and_verifies_nickel_session(monkeypatch):
     monkeypatch.setattr(main, "AgentRuntime", FakeRuntime)
     monkeypatch.setattr(main, "ConversationStore", FakeConversationStore)
 
-    response = main.chat(
-        ChatBody(
-            message="Show my balance",
-            conversation_id="thread-1",
-            model_id="gemini-test",
-            fallback_model_ids=["gemini-fallback"],
-            agent_session="verified-session-token",
-        ),
-        authorization="Bearer nickie-session-token",
+    response = TestClient(main.app).post(
+        "/api/v1/agent/chat",
+        json={
+            "message": "Show my balance",
+            "conversation_id": "thread-1",
+            "agent_session": "verified-session-token",
+        },
+        headers={"Authorization": "Bearer nickie-session-token"},
     )
 
-    assert response["history_saved"] is True
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    events = [
+        json.loads(line.removeprefix("data: "))
+        for line in response.text.splitlines()
+        if line.startswith("data: ")
+    ]
+    assert events == [
+        {"type": "action", "message": "Opening Nickel account"},
+        {"type": "complete", "result": {"message": "Hello", "history_saved": True}},
+    ]
+    assert "model_id" not in response.text
     assert observed["session"] == "verified-session-token"
     assert observed["runtime_session"] == "verified-session-token"
+    assert observed["respond"] == ("Show my balance", "thread-1")
     assert observed["saved_turn"] == (
         "nickie-user-1",
         "thread-1",
@@ -86,7 +101,6 @@ def test_chat_requires_nickie_account_database(monkeypatch):
             ChatBody(
                 message="Hello",
                 conversation_id="thread-2",
-                model_id="gemini-test",
                 agent_session="verified-session-token",
             ),
             authorization="Bearer nickie-session-token",

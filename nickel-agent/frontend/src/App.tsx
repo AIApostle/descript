@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import {
-  ArrowClockwise,
   ArrowUp,
   Bank,
   CheckCircle,
   Chats,
   CircleNotch,
+  Copy,
+  GearSix,
   Plus,
   SidebarSimple,
   Sparkle,
@@ -19,6 +20,7 @@ type ChatMessage = {
   role: "user" | "assistant";
   content: string;
   toolCalls?: ToolActivity[];
+  activity?: string[];
 };
 type Conversation = {
   id: string;
@@ -26,16 +28,17 @@ type Conversation = {
   messages: ChatMessage[];
   updatedAt: number;
 };
-type ModelOption = { id: string; name: string; description: string };
 type AgentStatus = {
   state: "registered" | "configuration_required";
   agent_id: string;
   agent_address: string;
   error?: string;
 };
-type ModelResponse = {
-  default_model_id: string | null;
-  models: ModelOption[];
+type ChatResult = {
+  message?: string;
+  tool_calls?: ToolActivity[];
+  history_saved?: boolean;
+  warning?: string;
 };
 type NickieUser = { id: string; name: string; email: string };
 type NickieAuthResponse = { access_token: string; user: NickieUser };
@@ -43,7 +46,6 @@ type NickieAuthResponse = { access_token: string; user: NickieUser };
 const API = import.meta.env.VITE_NICKEL_AGENT_API?.trim().replace(/\/+$/, "") ||
   (import.meta.env.DEV ? "http://localhost:8010" : "");
 const THREADS_KEY = "nickie-conversations:";
-const MODEL_KEY = "nickie-gemini-model";
 const SESSION_KEY = "nickie-nickel-session";
 const TENANT_KEY = "nickie-nickel-customer";
 const ACCOUNT_TOKEN_KEY = "nickie-account-token";
@@ -93,6 +95,61 @@ function titleFromMessage(message: string) {
   return title.length > 42 ? `${title.slice(0, 39)}...` : title;
 }
 
+async function readChatStream(
+  response: Response,
+  onAction: (message: string) => void,
+): Promise<ChatResult> {
+  if (!response.ok) {
+    const body: unknown = await response.json();
+    throw new Error(readableError(body, "Nickie could not complete this request."));
+  }
+  if (!response.body) throw new Error("Nickie returned an empty response stream.");
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let result: ChatResult | null = null;
+  let streamError: Error | null = null;
+
+  function readEvent(block: string) {
+    const data = block
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trimStart())
+      .join("\n");
+    if (!data) return;
+
+    let event: { type?: string; message?: string; result?: ChatResult };
+    try {
+      event = JSON.parse(data) as typeof event;
+    } catch {
+      throw new Error("Nickie returned an invalid progress event.");
+    }
+
+    if (event.type === "action" && typeof event.message === "string") {
+      onAction(event.message);
+    } else if (event.type === "error") {
+      streamError = new Error(event.message || "Nickie could not complete this request.");
+    } else if (event.type === "complete" && event.result) {
+      result = event.result;
+    }
+  }
+
+  while (true) {
+    const { value, done } = await reader.read();
+    buffer += decoder.decode(value, { stream: !done });
+    const blocks = buffer.split(/\r?\n\r?\n/);
+    buffer = blocks.pop() ?? "";
+    for (const block of blocks) readEvent(block);
+    if (streamError) throw streamError;
+    if (done) break;
+  }
+  if (buffer.trim()) readEvent(buffer);
+  if (streamError) throw streamError;
+  if (!result) throw new Error("Nickie closed the stream before finishing its reply. Please try again.");
+  return result;
+}
+
 export default function App() {
   const [threads, setThreads] = useState<Conversation[]>([]);
   const [activeThreadId, setActiveThreadId] = useState("");
@@ -108,22 +165,21 @@ export default function App() {
   const [accountLoading, setAccountLoading] = useState(false);
   const [accountError, setAccountError] = useState("");
   const [storageWarning, setStorageWarning] = useState("");
-  const [models, setModels] = useState<ModelOption[]>([]);
-  const [selectedModel, setSelectedModel] = useState("");
-  const [modelsLoading, setModelsLoading] = useState(true);
-  const [modelsError, setModelsError] = useState("");
   const [agentStatus, setAgentStatus] = useState<AgentStatus | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState("");
+  const [agentActions, setAgentActions] = useState<string[]>([]);
   const [agentSession, setAgentSession] = useState(() => sessionStorage.getItem(SESSION_KEY) ?? "");
   const [customerId, setCustomerId] = useState("");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [identityCopied, setIdentityCopied] = useState(false);
   const [input, setInput] = useState("");
   const [sendingThreadId, setSendingThreadId] = useState("");
   const [chatError, setChatError] = useState("");
-  const [modelNotice, setModelNotice] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const settingsCloseRef = useRef<HTMLButtonElement>(null);
 
   const activeThread = useMemo(
     () => threads.find((thread) => thread.id === activeThreadId),
@@ -131,36 +187,6 @@ export default function App() {
   );
   const messages = activeThread?.messages ?? [];
   const isSending = sendingThreadId === activeThreadId;
-
-  async function refreshModels() {
-    setModelsLoading(true);
-    setModelsError("");
-    try {
-      const response = await fetch(apiUrl("/api/v1/models"));
-      const body: unknown = await response.json();
-      if (!response.ok) throw new Error(readableError(body, "Gemini models could not be loaded."));
-      const result = body as ModelResponse;
-      if (!Array.isArray(result.models) || result.models.length === 0) {
-        throw new Error("Google did not return any available Gemini models for this API key.");
-      }
-      setModels(result.models);
-      let savedModel = "";
-      try {
-        savedModel = localStorage.getItem(MODEL_KEY) ?? "";
-      } catch {
-        setStorageWarning("Nickie could not save your model preference in this browser.");
-      }
-      const preferred = result.models.find((model) => model.id === savedModel)?.id;
-      const configured = result.models.find((model) => model.id === result.default_model_id)?.id;
-      const efficient = result.models.find((model) => /flash/i.test(model.id))?.id;
-      setSelectedModel(preferred ?? configured ?? efficient ?? result.models[0].id);
-    } catch (error) {
-      setModels([]);
-      setModelsError(error instanceof Error ? error.message : "Gemini models could not be loaded.");
-    } finally {
-      setModelsLoading(false);
-    }
-  }
 
   useEffect(() => {
     let cancelled = false;
@@ -313,19 +339,6 @@ export default function App() {
   }, [nickieToken, activeThreadId, sendingThreadId]);
 
   useEffect(() => {
-    void refreshModels();
-  }, []);
-
-  useEffect(() => {
-    if (!selectedModel) return;
-    try {
-      localStorage.setItem(MODEL_KEY, selectedModel);
-    } catch {
-      setStorageWarning("Nickie could not save your model preference in this browser.");
-    }
-  }, [selectedModel]);
-
-  useEffect(() => {
     if (!API) {
       setAgentStatus({
         state: "configuration_required",
@@ -362,7 +375,17 @@ export default function App() {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, isSending]);
+  }, [messages, isSending, agentActions]);
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+    settingsCloseRef.current?.focus();
+    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") setSettingsOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [settingsOpen]);
 
   function startNewChat() {
     const thread = createConversation();
@@ -468,8 +491,9 @@ export default function App() {
   async function sendMessage(rawMessage: string, retry = false) {
     const message = rawMessage.trim();
     const threadId = activeThreadId;
-    if (!message || !threadId || !selectedModel || sendingThreadId) return;
+    if (!message || !threadId || sendingThreadId) return;
     setChatError("");
+    setAgentActions([]);
     setInput("");
     setSendingThreadId(threadId);
     if (!retry) {
@@ -496,24 +520,19 @@ export default function App() {
         },
         body: JSON.stringify({
           message,
-          model_id: selectedModel,
-          fallback_model_ids: models.map((model) => model.id),
           conversation_id: threadId,
           agent_session: agentSession || null,
         }),
       });
-      const body: unknown = await response.json();
-      if (!response.ok) throw new Error(readableError(body, "Nickie could not complete this request."));
-      const result = body as {
-        message?: string;
-        tool_calls?: ToolActivity[];
-        model_id?: string;
-        model_fallback?: boolean;
-        warning?: string;
-      };
+      const actions: string[] = [];
+      const result = await readChatStream(response, (action) => {
+        actions.push(action);
+        setAgentActions([...actions]);
+      });
       if (typeof result.message !== "string" || !result.message) {
         throw new Error("Nickie returned an empty response.");
       }
+      const assistantMessage = result.message;
       setThreads((current) =>
         current.map((thread) =>
           thread.id === threadId
@@ -523,8 +542,9 @@ export default function App() {
                   ...thread.messages,
                   {
                     role: "assistant",
-                    content: result.message!,
+                    content: assistantMessage,
                     toolCalls: Array.isArray(result.tool_calls) ? result.tool_calls : [],
+                    activity: actions,
                   },
                 ],
                 updatedAt: Date.now(),
@@ -532,10 +552,6 @@ export default function App() {
             : thread,
         ),
       );
-      if (result.model_id) setSelectedModel(result.model_id);
-      setModelNotice(result.model_fallback && result.model_id
-        ? `Gemini used ${result.model_id} after the selected model failed.`
-        : "");
       if (result.warning) setStorageWarning(result.warning);
     } catch (error) {
       setChatError(error instanceof Error ? error.message : "Nickie could not complete this request.");
@@ -669,17 +685,16 @@ export default function App() {
         <div className="history-heading apps-heading">Registered apps</div>
         <button
           className="registered-app"
-          onClick={connected ? disconnect : authenticate}
-          disabled={authLoading}
-          aria-label={connected ? "Disconnect Nickel" : "Connect Nickel"}
+          onClick={() => setSettingsOpen(true)}
+          aria-label="Nickel connection settings"
         >
           <span className="registered-app-icon"><Bank size={17} /></span>
           <span className="registered-app-copy">
             <strong>Nickel</strong>
-            <small>{connected ? "Connected" : authLoading ? "Connecting..." : "Banking"}</small>
+            <small>{connected ? "Connected" : "Set up connection"}</small>
           </span>
           <span className={`app-status${connected ? " app-status-connected" : ""}`}>
-            {connected ? <CheckCircle size={16} weight="fill" /> : <Plus size={16} />}
+            {connected ? <CheckCircle size={16} weight="fill" /> : <GearSix size={16} />}
           </span>
         </button>
 
@@ -700,16 +715,6 @@ export default function App() {
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="identity-card">
-            <div className="identity-card-title">
-              <span className={`identity-indicator${agentStatus?.state === "registered" ? " identity-ready" : ""}`} />
-              <span>{agentStatus?.state === "registered" ? "Descript identity ready" : "Agent identity setup"}</span>
-            </div>
-            {agentStatus?.agent_id && <code title={agentStatus.agent_id}>{agentStatus.agent_id}</code>}
-            {agentStatus?.state === "configuration_required" && (
-              <p>{agentStatus.error ?? "Configure the Descript agent identity to open an account."}</p>
-            )}
-          </div>
           <div className="sidebar-footer">
             <img src="/descript-logo.png" alt="" />
             <span>Identity secured by Descript</span>
@@ -734,43 +739,18 @@ export default function App() {
             <span className="chat-title">{activeThread?.title ?? "New chat"}</span>
           </div>
           <div className="topbar-actions">
-            <label className="model-select-label" htmlFor="gemini-model">Model</label>
-            <select
-              id="gemini-model"
-              className="model-select"
-              value={selectedModel}
-              onChange={(event) => setSelectedModel(event.target.value)}
-              disabled={modelsLoading || models.length === 0}
-              aria-label="Google Gemini model"
-            >
-              {models.length === 0 && <option value="">Gemini model</option>}
-              {models.map((model) => (
-                <option key={model.id} value={model.id}>{model.name}</option>
-              ))}
-            </select>
             <button
-              className="icon-button refresh-models"
-              aria-label="Refresh available Gemini models"
-              title="Refresh models from Google"
-              onClick={() => void refreshModels()}
-              disabled={modelsLoading}
+              className="icon-button settings-button"
+              aria-label="Open settings"
+              title="Settings"
+              onClick={() => setSettingsOpen(true)}
             >
-              {modelsLoading ? <CircleNotch className="spin" size={17} /> : <ArrowClockwise size={17} />}
+              <GearSix size={19} />
             </button>
           </div>
         </header>
 
         <div className="chat-scroll-area">
-          {modelsError && (
-            <div className="notice-banner model-notice" role="alert">
-              <WarningCircle size={19} />
-              <div>
-                <strong>Gemini is not ready</strong>
-                <p>{modelsError}</p>
-              </div>
-              <button className="text-button" onClick={() => void refreshModels()}>Retry</button>
-            </div>
-          )}
           {authError && (
             <div className="notice-banner auth-notice" role="alert">
               <WarningCircle size={19} />
@@ -784,13 +764,6 @@ export default function App() {
               <p>{storageWarning}</p>
             </div>
           )}
-          {modelNotice && (
-            <div className="notice-banner model-notice" role="status">
-              <Sparkle size={19} />
-              <p>{modelNotice}</p>
-            </div>
-          )}
-
           {!hasMessages ? (
             <section className="welcome" aria-labelledby="welcome-title">
               <div className="welcome-icon"><Sparkle size={21} weight="fill" /></div>
@@ -823,12 +796,32 @@ export default function App() {
                       ))}
                     </div>
                   )}
+                  {message.activity && message.activity.length > 0 && (
+                    <ol className="agent-action-list" aria-label="Nickie action log">
+                      {message.activity.map((action, actionIndex) => (
+                        <li key={`${action}-${actionIndex}`}>
+                          <CheckCircle size={15} weight="fill" />
+                          {action}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
                 </article>
               ))}
               {isSending && (
                 <article className="message message-assistant">
                   <div className="message-label"><span className="assistant-avatar">N</span><strong>Nickie</strong></div>
-                  <div className="thinking-state"><span /><span /><span />Thinking with Gemini</div>
+                  <div className="thinking-state"><span /><span /><span />Nickie is working</div>
+                  {agentActions.length > 0 && (
+                    <ol className="agent-action-list live-action-list" aria-label="Nickie actions in progress">
+                      {agentActions.map((action, actionIndex) => (
+                        <li key={`${action}-${actionIndex}`}>
+                          <CircleNotch className="spin" size={15} />
+                          {action}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
                 </article>
               )}
               {chatError && (
@@ -844,39 +837,21 @@ export default function App() {
         </div>
 
         <div className="composer-region">
-          {!connected && (
-            <details className="customer-connect-details">
-              <summary>Connecting an existing customer account?</summary>
-              <div className="customer-connect-panel">
-                <label htmlFor="customer-id">Nickel customer ID <span>(only needed for multiple grants)</span></label>
-                <input
-                  id="customer-id"
-                  value={customerId}
-                  onChange={(event) => setCustomerId(event.target.value)}
-                  placeholder="Paste the customer ID from Nickel"
-                />
-                <button onClick={authenticate} disabled={authLoading}>
-                  {authLoading ? "Connecting..." : "Authenticate with Nickel"}
-                </button>
-              </div>
-            </details>
-          )}
           <form className="composer" onSubmit={handleSubmit}>
             <textarea
               ref={composerRef}
               value={input}
               onChange={(event) => setInput(event.target.value)}
               onKeyDown={handleComposerKeyDown}
-              placeholder={models.length ? "Message Nickie..." : "Configure a Google API key to start chatting"}
+              placeholder="Message Nickie..."
               aria-label="Message Nickie"
-              disabled={!models.length || modelsLoading}
               rows={1}
             />
             <button
               className="send-button"
               type="submit"
               aria-label="Send message"
-              disabled={!input.trim() || !selectedModel || isSending || modelsLoading}
+              disabled={!input.trim() || isSending}
             >
               {isSending ? <CircleNotch className="spin" size={18} /> : <ArrowUp size={19} weight="bold" />}
             </button>
@@ -884,6 +859,105 @@ export default function App() {
           <p className="composer-note">Nickie can make mistakes. Every customer transfer requires your approval.</p>
         </div>
       </main>
+      {settingsOpen && (
+        <div
+          className="settings-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setSettingsOpen(false);
+          }}
+        >
+          <section className="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+            <header className="settings-header">
+              <div>
+                <h2 id="settings-title">Settings</h2>
+                <p>Nickie identity and Nickel access</p>
+              </div>
+              <button
+                ref={settingsCloseRef}
+                className="icon-button"
+                aria-label="Close settings"
+                onClick={() => setSettingsOpen(false)}
+              >
+                <X size={19} />
+              </button>
+            </header>
+
+            <section className="settings-section" aria-labelledby="identity-title">
+              <h3 id="identity-title">Descript agent identity</h3>
+              <p className="settings-copy">
+                Use this public identity when adding Nickie in Nickel. Private signing keys stay on the Nickie API.
+              </p>
+              <div className="settings-value">
+                <span>Agent ID</span>
+                <div>
+                  <code>{agentStatus?.agent_id || "Not configured"}</code>
+                  {agentStatus?.agent_id && (
+                    <button
+                      type="button"
+                      className="copy-identity"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(agentStatus.agent_id);
+                          setIdentityCopied(true);
+                          window.setTimeout(() => setIdentityCopied(false), 1500);
+                        } catch {
+                          setAuthError("Could not copy the agent ID. Select and copy it instead.");
+                        }
+                      }}
+                    >
+                      <Copy size={15} /> {identityCopied ? "Copied" : "Copy"}
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="settings-value">
+                <span>Agent address</span>
+                <code>{agentStatus?.agent_address || "Not configured"}</code>
+              </div>
+              {agentStatus?.state === "configuration_required" && (
+                <p className="settings-warning" role="status">
+                  {agentStatus.error || "Set the Descript agent identity on the backend host."}
+                  {" "}Never enter a private key or bank password here.
+                </p>
+              )}
+              <p className="settings-copy">
+                Nickel verifies signed Descript proof and customer-approved permissions. No agent bank password is used.
+              </p>
+              <p className="settings-copy">
+                To configure the connection, set NICKEL_API_URL, DESCRIPT_AGENT_ID, and DESCRIPT_AGENT_ADDRESS on the Nickie API. Store DESCRIPT_AGENT_PRIVATE_KEY only in backend secrets.
+              </p>
+            </section>
+
+            <section className="settings-section" aria-labelledby="nickel-title">
+              <h3 id="nickel-title">Nickel connection</h3>
+              <p className="settings-copy">
+                {connected
+                  ? `Connected to Nickel${sessionStorage.getItem(TENANT_KEY) ? ` for customer ${sessionStorage.getItem(TENANT_KEY)}` : ""}.`
+                  : "Connect an existing Nickel customer grant to let Nickie manage authorized finances."}
+              </p>
+              {!connected && (
+                <label className="settings-field" htmlFor="settings-customer-id">
+                  Nickel customer ID
+                  <input
+                    id="settings-customer-id"
+                    value={customerId}
+                    onChange={(event) => setCustomerId(event.target.value)}
+                    placeholder="Optional, for multiple customer grants"
+                  />
+                </label>
+              )}
+              {authError && <p className="settings-error" role="alert">{authError}</p>}
+              <button
+                className={connected ? "settings-disconnect" : "settings-connect"}
+                onClick={connected ? disconnect : authenticate}
+                disabled={authLoading || !agentStatus?.agent_id}
+              >
+                {authLoading ? "Connecting..." : connected ? "Disconnect Nickel" : "Authenticate with Nickel"}
+              </button>
+            </section>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

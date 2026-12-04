@@ -31,16 +31,18 @@ Set `VITE_NICKEL_AGENT_API` in `frontend/.env.local` when the backend is not at 
 
 ## Gemini models
 
-Nickie's backend uses `strands-agents[gemini]`. The frontend requests the models available to the configured Google API key from Google's Gemini Models API. It displays Gemini models that support `generateContent`; the selected model ID is sent to Strands for each chat turn. The Google API key stays on the backend and is never sent to the browser.
+Nickie's backend uses `strands-agents[gemini]`. It discovers Gemini models available to the configured Google API key and tries the configured `GEMINI_DEFAULT_MODEL` first, followed by the other available models. The browser does not receive model IDs or a model selector. The Google API key stays on the backend.
 
 Nickie sign-up/sign-in is separate from Nickel customer login. Nickie conversations are partitioned by Nickie account; connect Nickel separately when you want to use banking actions. Passwords are stored as scrypt hashes, and account sessions are signed with `NICKIE_TOKEN_SECRET`.
 
-Set `GEMINI_DEFAULT_MODEL` only if you want to prefer one model that is present in Google's current response. Otherwise, Nickie chooses from the live list. Use the model selector to change models, or refresh it to check Google's current availability.
-If a model request fails before a Nickel tool runs, Nickie tries the configured default and other available Gemini models. It stops retrying after a tool starts so a failed response cannot repeat a banking action.
+Set `GEMINI_DEFAULT_MODEL` to prefer a model on the API host. Without it, Nickie uses a model from Google's live list. If a model request fails before a Nickel tool runs, Nickie tries the remaining available Gemini models. It stops retrying after a tool starts so a failed response cannot repeat a banking action.
+
+Chat responses use server-sent events. Nickie streams meaningful banking action updates before the final reply; the final response and conversation persistence remain scoped to the signed-in Nickie account.
 
 ## Nickel capabilities
 
 - **Open Nickie's own account:** ask Nickie to open a Nickel bank account for its Descript identity. Nickie requests a one-time challenge from Nickel, signs that exact challenge locally, and submits the proof for server-side Descript verification. Nickel creates one zero-balance agent-owned account per verified Descript Agent ID. Repeating the request retrieves the existing account.
+- **Configure Nickel access:** open Nickie's Settings to view and copy its public Descript Agent ID. Add that ID to the Agent access section in Nickel and grant only the permissions Nickie needs. The private key remains on the Nickie API host, and no agent bank password is used.
 - **Access a customer's account:** connect to Nickel only after the customer has created an active permission grant for Nickie's Descript Agent ID. If multiple grants exist, provide the customer ID.
 - **Prepare a transfer:** Nickie can prepare a transfer only with the relevant customer permission. Nickel always requires customer approval before execution.
 

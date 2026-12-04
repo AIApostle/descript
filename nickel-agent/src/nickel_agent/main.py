@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 import re
+from collections.abc import AsyncIterator
 
 from fastapi import FastAPI, HTTPException
 from fastapi import Header
@@ -9,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 import httpx
 import psycopg
+from starlette.responses import StreamingResponse
 
 from .config import Settings
 from .conversations import ConversationStore
@@ -20,7 +24,6 @@ from .auth import (
     user_id_from_authorization,
     validate_user_token_secret,
 )
-from .models import list_available_gemini_models
 from .nickel_client import NickelClient
 from .runtime import AgentRuntime, GeminiModelsUnavailable
 
@@ -39,8 +42,6 @@ app.add_middleware(
 class ChatBody(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     conversation_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,120}$")
-    model_id: str = Field(pattern=r"^gemini-[a-zA-Z0-9._-]{1,120}$")
-    fallback_model_ids: list[str] = Field(default_factory=list, max_length=50)
     agent_session: str | None = None
 
 
@@ -113,40 +114,6 @@ def current_user(authorization: str | None = Header(default=None)) -> dict[str, 
     return {"user": _nickie_user(authorization)}
 
 
-@app.get("/api/v1/models")
-def google_models() -> dict[str, object]:
-    if not settings.google_api_key:
-        raise HTTPException(503, "Configure GOOGLE_API_KEY in Nickie's backend to load Gemini models")
-    try:
-        models = list_available_gemini_models(settings.google_api_key)
-    except httpx.HTTPStatusError as exc:
-        logger.warning("Google model discovery returned HTTP %s", exc.response.status_code)
-        status_code = 503 if exc.response.status_code in (401, 403) else 502
-        message = (
-            "Google rejected GOOGLE_API_KEY. Check the key and Gemini API access."
-            if status_code == 503
-            else "Google Gemini model discovery is temporarily unavailable."
-        )
-        raise HTTPException(status_code, message) from exc
-    except (httpx.TimeoutException, httpx.RequestError) as exc:
-        logger.warning("Google model discovery failed: %s", exc.__class__.__name__)
-        raise HTTPException(502, "Google Gemini model discovery is temporarily unavailable") from exc
-    except ValueError as exc:
-        raise HTTPException(502, str(exc)) from exc
-
-    available_ids = {model["id"] for model in models}
-    default_model = (
-        settings.gemini_default_model
-        if settings.gemini_default_model in available_ids
-        else None
-    )
-    return {
-        "provider": "Google Gemini",
-        "default_model_id": default_model,
-        "models": models,
-    }
-
-
 @app.get("/api/v1/agent/status")
 def status() -> dict[str, object]:
     try:
@@ -211,36 +178,81 @@ def authenticate(body: AuthenticateBody = AuthenticateBody()) -> dict[str, objec
 def chat(
     body: ChatBody,
     authorization: str | None = Header(default=None),
-) -> dict[str, object]:
+) -> StreamingResponse:
     if not settings.google_api_key:
         raise HTTPException(503, "Configure GOOGLE_API_KEY in Nickie's backend before chatting")
     user = _nickie_user(authorization)
     if body.agent_session:
         _verified_tenant(body.agent_session)
     runtime = AgentRuntime(settings, body.agent_session)
+
+    async def stream_events() -> AsyncIterator[str]:
+        events: asyncio.Queue[dict[str, object]] = asyncio.Queue()
+        loop = asyncio.get_running_loop()
+
+        def publish(event: dict[str, str]) -> None:
+            try:
+                asyncio.run_coroutine_threadsafe(events.put(event), loop).result()
+            except RuntimeError:
+                logger.debug("Nickie stream closed before an agent action could be delivered")
+
+        async def run_agent() -> None:
+            try:
+                result = await asyncio.to_thread(
+                    runtime.respond,
+                    body.message,
+                    body.conversation_id,
+                    publish,
+                )
+                try:
+                    ConversationStore(settings.nickie_database_url).save_turn(
+                        user["id"],
+                        body.conversation_id,
+                        body.message,
+                        str(result["message"]),
+                    )
+                    result["history_saved"] = True
+                except psycopg.Error as exc:
+                    logger.warning("Nickie conversation persistence failed: %s", exc.__class__.__name__)
+                    result["history_saved"] = False
+                    result["warning"] = "Nickie replied, but could not save this conversation to history."
+                await events.put({"type": "complete", "result": result})
+            except GeminiModelsUnavailable as exc:
+                logger.warning("Nickie Gemini model attempts failed: %s", exc)
+                await events.put({"type": "error", "message": str(exc)})
+            except ValueError as exc:
+                await events.put({"type": "error", "message": str(exc)})
+            except Exception:
+                logger.exception("Nickie agent request failed unexpectedly")
+                await events.put(
+                    {"type": "error", "message": "Nickie could not complete this request. Please try again."}
+                )
+
+        worker = asyncio.create_task(run_agent())
+        try:
+            while True:
+                event = await events.get()
+                yield f"data: {json.dumps(event, separators=(',', ':'))}\n\n"
+                if event.get("type") in {"complete", "error"}:
+                    break
+        finally:
+            if not worker.done():
+                worker.add_done_callback(_log_stream_worker_failure)
+
+    return StreamingResponse(
+        stream_events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+def _log_stream_worker_failure(task: asyncio.Task[None]) -> None:
     try:
-        result = runtime.respond(
-            body.message,
-            body.conversation_id,
-            body.model_id,
-            body.fallback_model_ids,
-        )
-    except GeminiModelsUnavailable as exc:
-        logger.warning("All Nickie Gemini model attempts failed: %s", exc)
-        raise HTTPException(503, str(exc)) from exc
-    try:
-        ConversationStore(settings.nickie_database_url).save_turn(
-            user["id"],
-            body.conversation_id,
-            body.message,
-            str(result["message"]),
-        )
-        result["history_saved"] = True
-    except psycopg.Error as exc:
-        logger.warning("Nickie conversation persistence failed: %s", exc.__class__.__name__)
-        result["history_saved"] = False
-        result["warning"] = "Nickie replied, but could not save this conversation to history."
-    return result
+        task.result()
+    except asyncio.CancelledError:
+        return
+    except Exception:
+        logger.exception("Nickie agent stream worker failed")
 
 
 def _verified_tenant(agent_session: str | None) -> str | None:

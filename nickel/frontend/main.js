@@ -300,7 +300,10 @@ async function renderDashboard() {
     const transactionsSection = section("Recent transactions", "Recent entries from your Nickel accounts.");
     transactionsSection.append(renderTransactions(transactions));
 
-    const agentSection = section("Agent access", "Give a Descript identity only the permissions you choose.");
+    const agentSection = section(
+      "Agent access",
+      "Add Nickie's Descript Agent ID from its Settings, then choose its permissions. Nickel verifies signed proof, not a shared password.",
+    );
     const grantForm = node("form", "grant-form");
     const formNotice = node("div", "notice");
     grantForm.append(
