@@ -215,7 +215,7 @@ function DocsContent() {
           <span className="section-kicker">Integration guide</span>
           <h1>Build with Descript.</h1>
           <p>Register agent identities, identify your platform, and verify agent requests with the Descript API and Python SDK.</p>
-          <div className="docs-meta"><span>Python 3.11+</span><span>Sync and async clients</span><span>Ed25519</span></div>
+          <div className="docs-meta"><span>Python 3.11+</span><span>Sync and async clients</span></div>
         </header>
         <section id="quickstart" className="docs-section">
           <div className="docs-section-heading"><span>01</span><h2>Quickstart</h2></div>
@@ -280,7 +280,7 @@ function DocsContent() {
             <div className="docs-table-head"><span>Credential</span><span>Used by</span><span>Secret material</span></div>
             <div><strong>Developer session</strong><span>Developer dashboard / Python SDK</span><span>Platform and API-key administration</span></div>
             <div><strong>Developer API key</strong><span>Backend / Python SDK</span><span>Scoped agent access and verification; sent as <code>X-API-Key</code></span></div>
-            <div><strong>Agent Ed25519 keypair</strong><span>Agent runtime</span><span>Private key remains with agent</span></div>
+            <div><strong>Agent credentials</strong><span>Agent runtime</span><span>Private key remains with agent</span></div>
             <div><strong>Platform client ID and secret</strong><span>Platform backend</span><span>Challenge creation and verification only</span></div>
           </div>
           <p>A developer API key is for scripts that call Descript's agent API. It is not an App credential: Apps use their own client ID and secret to create challenges and submit verification. Developer API keys support scoped agent access and Bytecript verification; use a signed-in session to manage Apps or API keys. New developer keys default to read-only. Never put secrets in browser code.</p>
@@ -307,7 +307,7 @@ function DocsContent() {
         <section id="credentials" className="docs-section">
           <div className="docs-section-heading"><span>05</span><h2>Credentials and keys</h2></div>
           <p className="docs-lead">The Python SDK generates keys locally by default. The dashboard can also provision a key after identity creation and return the private key once.</p>
-          <div className="docs-key-row"><KeyRound /><div><strong>Generate</strong><code>KeyPair.generate()</code><small>Create a local Ed25519 keypair.</small></div></div>
+          <div className="docs-key-row"><KeyRound /><div><strong>Generate</strong><code>KeyPair.generate()</code><small>Create local agent credentials.</small></div></div>
           <div className="docs-key-row"><Fingerprint /><div><strong>Import</strong><code>KeyPair.from_pem(data)</code><small>Load PEM, Base64, or a key file with <code>KeyPair.from_file(path)</code>.</small></div></div>
           <div className="docs-key-row"><ShieldCheck /><div><strong>Inspect public data</strong><code>public_key_b64 · public_key_pem · fingerprint</code><small>These properties expose public-key encodings and the SHA-256 fingerprint.</small></div></div>
           <div className="docs-callout docs-callout-warning"><LockKeyhole /><p><strong>Protect private material.</strong> <code>private_key_pem</code> returns unencrypted PKCS#8 PEM. <code>save_pem(path)</code> attempts to set file mode 0600. Store the key in an appropriate secret manager or protected runtime filesystem. Never print it or commit it. Server-provisioned keys are returned once and are not recoverable.</p></div>
@@ -331,7 +331,7 @@ function DocsContent() {
             <div><code>client.platforms.revoke_credential(platform_id, credential_id)</code><span>Revoke one platform credential.</span></div>
             <div><code>client.platforms.revoke(platform_id)</code><span>Disable an App and its ability to authenticate requests.</span></div>
           </div>
-          <div className="docs-callout docs-callout-info"><Braces /><p><strong>App callbacks.</strong> Configure an HTTPS callback URL to receive <code>auth.request.created</code> and <code>auth.verification.completed</code>. Descript signs <code>timestamp + "." + raw request body</code> with its Ed25519 issuer key. Verify the signature using <code>GET /issuer</code>, enforce timestamp freshness, and deduplicate <code>X-Descript-Webhook-Id</code>.</p></div>
+          <div className="docs-callout docs-callout-info"><Braces /><p><strong>App callbacks.</strong> Configure an HTTPS callback URL to receive <code>auth.request.created</code> and <code>auth.verification.completed</code>. Descript signs <code>timestamp + "." + raw request body</code> with its issuer key. Verify the signature using <code>GET /issuer</code>, enforce timestamp freshness, and deduplicate <code>X-Descript-Webhook-Id</code>.</p></div>
           <div className="docs-api-list">
             <div><code>POST /platforms/{'{platform_id}'}/webhooks/test</code><span>Send a signed <code>webhook.test</code> event to the configured callback. The App owner can run this from App settings.</span></div>
           </div>
@@ -354,7 +354,7 @@ function DocsContent() {
             <div><code>client.inbox.list_auth_requests(agent_id, keypair)</code><span>Retrieve pending authentication challenges for this agent.</span></div>
             <div><code>client.inbox.list_auth_requests(agent_id, keypair, app_id=...)</code><span>Optionally filter this agent Inbox to requests from one App.</span></div>
             <div><code>item.to_challenge()</code><span>Convert a validated Inbox item into a challenge for proof signing.</span></div>
-            <div><code>client.authentication.sign_challenge(...)</code><span>Check agent and audience context, then sign locally with Ed25519.</span></div>
+            <div><code>client.authentication.sign_challenge(...)</code><span>Check agent and audience context, then sign locally with the agent's private key.</span></div>
           </div>
           <p>The Inbox response includes platform identity, audience, purpose, request context, and expiry so the agent can apply its own policy before signing. Keep the agent private key in the runtime and never send it to Descript.</p>
         </section>

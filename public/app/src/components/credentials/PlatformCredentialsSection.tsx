@@ -445,7 +445,7 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
                       {webhookTestResults[platform.id] === 'delivered' ? 'Test event received a successful response.' : 'Test event delivery failed. Check the endpoint response and server logs.'}
                     </div>
                   )}
-                  <p className="mt-3 text-[11px] leading-relaxed text-base-500 dark:text-base-400">Verify the Ed25519 signature with the public key from <code>GET /api/v1/issuer</code>. Include timestamp freshness and webhook ID replay checks in your receiver.</p>
+                  <p className="mt-3 text-[11px] leading-relaxed text-base-500 dark:text-base-400">Verify the signature with the public key from <code>GET /api/v1/issuer</code>. Include timestamp freshness and webhook ID replay checks in your receiver.</p>
                 </section>
 
                 <div className="divide-y divide-base-200 dark:divide-base-800">

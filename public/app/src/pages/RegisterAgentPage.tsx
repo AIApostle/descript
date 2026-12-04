@@ -402,8 +402,8 @@ export default function RegisterAgentPage() {
 
         {step === 'generate' && (
           <Card
-            title="Agent signing key"
-            subtitle="Your agent uses this Ed25519 private key to sign authentication challenges. It is not a dashboard password. Descript generates it after identity creation and returns it once."
+            title="Agent credentials"
+            subtitle="Your agent uses this private key to sign authentication challenges. It is not a dashboard password. Descript generates it after identity creation and returns it once."
           >
             <div className="space-y-5">
               <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 flex items-start gap-3">

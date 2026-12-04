@@ -15,7 +15,7 @@ export function useKeyGeneration() {
       setKeypair(generated);
       return generated;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to generate Ed25519 keypair';
+      const msg = err instanceof Error ? err.message : 'Failed to generate agent credentials';
       setError(msg);
       throw err;
     } finally {

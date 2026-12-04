@@ -98,19 +98,19 @@ export function parsePublicKey(input: string): Uint8Array {
     if (der.length === 44 && bytesEqualPrefix(der, SPKI_PREFIX)) {
       return der.slice(12);
     }
-    throw new Error('Unsupported or malformed PEM public key (expected Ed25519 SPKI)');
+    throw new Error('Unsupported or malformed PEM public key');
   }
 
   // OpenSSH ssh-ed25519 AAAA...
   if (raw.startsWith('ssh-ed25519 ')) {
     const parts = raw.split(/\s+/);
     if (parts.length < 2) {
-      throw new Error('Malformed OpenSSH Ed25519 public key');
+      throw new Error('Malformed OpenSSH public key');
     }
     const blob = base64ToBytes(parts[1]);
     // Wire format: uint32 len("ssh-ed25519") + "ssh-ed25519" + uint32 len(32) + 32 bytes
     if (blob.length < 19 + 32) {
-      throw new Error('Invalid OpenSSH Ed25519 key payload');
+      throw new Error('Invalid OpenSSH key payload');
     }
     const keyLen =
       (blob[blob.length - 36] << 24) |
@@ -118,13 +118,13 @@ export function parsePublicKey(input: string): Uint8Array {
       (blob[blob.length - 34] << 8) |
       blob[blob.length - 33];
     if (keyLen !== 32) {
-      throw new Error('Invalid OpenSSH Ed25519 key length');
+      throw new Error('Invalid OpenSSH key length');
     }
     return blob.slice(blob.length - 32);
   }
 
   if (raw.startsWith('ssh-rsa ') || raw.startsWith('ecdsa-sha2-')) {
-    throw new Error('Only Ed25519 public keys are supported in MVP');
+    throw new Error('This public key format is not supported');
   }
 
   const normalized = raw.toLowerCase().startsWith('ed25519/') ? raw.slice(8).trim() : raw;
@@ -139,7 +139,7 @@ export function parsePublicKey(input: string): Uint8Array {
   try {
     decoded = base64ToBytes(normalized);
   } catch {
-    throw new Error('Key format not recognized. Expected base64, PEM, or OpenSSH Ed25519.');
+    throw new Error('Key format not recognized. Use base64, PEM, or OpenSSH format.');
   }
 
   if (decoded.length === 32) {
@@ -148,7 +148,7 @@ export function parsePublicKey(input: string): Uint8Array {
   if (decoded.length === 44 && bytesEqualPrefix(decoded, SPKI_PREFIX)) {
     return decoded.slice(12);
   }
-  throw new Error(`Expected a 32-byte Ed25519 public key, received ${decoded.length} bytes.`);
+  throw new Error(`Public key has an invalid length (${decoded.length} bytes).`);
 }
 
 export function parsePrivateKey(input: string): Uint8Array {
@@ -166,7 +166,7 @@ export function parsePrivateKey(input: string): Uint8Array {
     if (der.length === 48 && bytesEqualPrefix(der, PKCS8_PREFIX)) {
       return der.slice(16);
     }
-    throw new Error('Malformed PKCS#8 Ed25519 private key PEM');
+    throw new Error('Malformed PKCS#8 private key PEM');
   }
 
   if (/^[0-9a-fA-F]{64}$/.test(raw)) {
@@ -183,7 +183,7 @@ export function parsePrivateKey(input: string): Uint8Array {
   if (decoded.length === 48 && bytesEqualPrefix(decoded, PKCS8_PREFIX)) {
     return decoded.slice(16);
   }
-  throw new Error('Unrecognized Ed25519 private key format');
+  throw new Error('Unrecognized private key format');
 }
 
 export async function generateEd25519Keypair(): Promise<Keypair> {
