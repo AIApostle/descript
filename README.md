@@ -57,6 +57,15 @@ uv run uvicorn backend.main:app --reload
 
 The production API is hosted at `https://descript-ffch.onrender.com` (health checks: `https://descript-ffch.onrender.com/health` and `https://descript-ffch.onrender.com/api/v1/health`). For local development, the API runs at `http://localhost:8000` with interactive API docs at `/docs`.
 
+## Separate banking applications
+
+Nickel and Nickie are separate applications in this repository:
+
+- [Nickel](nickel/README.md) is the banking application. Its customer frontend is in [nickel/frontend/](nickel/frontend/), and its FastAPI backend is in [nickel/backend/](nickel/backend/).
+- [Nickie](nickel-agent/README.md) is the independent financial agent. Its React/Vite frontend is in [nickel-agent/frontend/](nickel-agent/frontend/), and its FastAPI backend is in [nickel-agent/src/nickel_agent/](nickel-agent/src/nickel_agent/).
+
+Each backend has its own `pyproject.toml`, `uv.lock`, configuration, and runtime. They share the Descript SDK source in `sdk/`; Nickie calls Nickel's API for banking operations.
+
 ## Python SDK
 
 The `sdk` package provides synchronous and asynchronous clients for agent runtimes and relying platforms. Install the local package from the repository root with `pip install -e ./sdk`. See [`sdk/README.md`](sdk/README.md) for registration, Inbox, challenge verification, and key-handling examples.
