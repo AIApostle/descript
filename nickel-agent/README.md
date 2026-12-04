@@ -4,6 +4,13 @@ Nickie is an independent financial AI agent. It uses Google Gemini models throug
 
 Nickie's Descript identity is distinct from a human customer's identity. A user can ask Nickie to open its own simulated Nickel account. Access to a human customer's accounts is separate and requires an active Nickel permission grant.
 
+## Project layout and backend dependencies
+
+- `frontend/` contains Nickie's React/Vite chat application.
+- `src/nickel_agent/` contains Nickie's independent FastAPI backend.
+- `pyproject.toml` defines Nickie's backend dependencies, including FastAPI, Uvicorn, Pydantic, HTTPX, psycopg, Strands Agents with Gemini, and `descript-sdk`.
+- Nickel's backend is a separate service in the sibling `../nickel/backend/` directory, with its own `pyproject.toml`, configuration, dependencies, and database access role. The apps share the local Descript SDK package, not their backend runtimes.
+
 ## Run locally
 
 ```bash
@@ -45,6 +52,18 @@ Chat responses use server-sent events. Nickie streams meaningful banking action 
 - **Configure Nickel access:** open Nickie's Settings to view and copy its public Descript Agent ID. Add that ID to the Agent access section in Nickel and grant only the permissions Nickie needs. The private key remains on the Nickie API host, and no agent bank password is used.
 - **Access a customer's account:** connect to Nickel only after the customer has created an active permission grant for Nickie's Descript Agent ID. If multiple grants exist, provide the customer ID.
 - **Prepare a transfer:** Nickie can prepare a transfer only with the relevant customer permission. Nickel always requires customer approval before execution.
+
+## Descript SDK integration (Nickie backend)
+
+Nickie's backend imports `Descript` and `KeyPair` from the local `descript-sdk` package. `pyproject.toml` installs that package as an editable local dependency from `../sdk`.
+
+The Nickie backend uses the SDK to:
+
+- Register Nickie's agent identity with Descript when auto-registration is enabled, using a public key and receiving the Agent ID and address.
+- Generate and persist the agent keypair locally when one is not already configured. The private key file and identity state are restricted to the backend account; the key is not sent to the browser, Nickel, or Gemini.
+- List pending Descript authentication requests and sign only the requested Nickel challenge, checking the Agent ID and Nickel audience before returning the signed proof to Nickel.
+
+Nickel independently uses the Descript SDK to create and verify these challenges. Nickie holds and uses its agent key; Nickel verifies the proof and enforces the customer's grant and permissions.
 
 The private key remains in Nickie's local runtime and is never sent to Nickel or Gemini. Nickel's platform credentials stay on Nickel's backend.
 
