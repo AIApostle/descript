@@ -292,7 +292,7 @@ export default function RegisterAgentPage() {
                     <Info className="h-4 w-4 text-descript-600 dark:text-descript-400 shrink-0 mt-0.5" />
                     <div>
                       <div className="font-semibold">{selectedNetwork.residenceDomain}</div>
-                      <div className="mt-0.5 text-descript-800 dark:text-descript-300">{selectedNetwork.policySummary}</div>
+                      <div className="mt-0.5 text-descript-800 dark:text-descript-300">{selectedNetwork.description}</div>
                     </div>
                   </div>
                 )}
