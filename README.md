@@ -66,6 +66,14 @@ Nickel and Nickie are separate applications in this repository:
 
 Each backend has its own `pyproject.toml`, `uv.lock`, configuration, and runtime. They share the Descript SDK source in `sdk/`; Nickie calls Nickel's API for banking operations.
 
+### Test the banking applications
+
+- [Nickie frontend](https://usenickie.vercel.app/)
+- Nickel frontend: run `pnpm install && pnpm dev` from `nickel/frontend`, then open [http://localhost:5173](http://localhost:5173). A public Nickel Vercel deployment is not configured in this repository yet.
+- [Descript API documentation](https://descript-ffch.onrender.com/docs)
+
+Production Nickel and Nickie backends use Neon Postgres with distinct schemas and runtime roles. Nickel retains SQLite as a local fallback. Neon is PostgreSQL, so its schema changes are applied using SQL migrations.
+
 ## Python SDK
 
 The `sdk` package provides synchronous and asynchronous clients for agent runtimes and relying platforms. Install the local package from the repository root with `pip install -e ./sdk`. See [`sdk/README.md`](sdk/README.md) for registration, Inbox, challenge verification, and key-handling examples.

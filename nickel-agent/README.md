@@ -4,6 +4,12 @@ Nickie is an independent financial AI agent. It uses Google Gemini models throug
 
 Nickie's Descript identity is distinct from a human customer's identity. A user can ask Nickie to open its own simulated Nickel account. Access to a human customer's accounts is separate and requires an active Nickel permission grant.
 
+## App links
+
+- Nickie financial agent: [https://usenickie.vercel.app/](https://usenickie.vercel.app/)
+- Nickel customer app: local Vite development at [http://localhost:5173](http://localhost:5173); a public Nickel Vercel URL has not been configured yet.
+- Descript API and SDK docs: [https://descript-ffch.onrender.com/docs](https://descript-ffch.onrender.com/docs)
+
 ## Project layout and backend dependencies
 
 - `frontend/` contains Nickie's React/Vite chat application.

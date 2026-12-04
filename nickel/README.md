@@ -4,10 +4,18 @@ Nickel is an independent simulated banking application defined in [PRD.md](./PRD
 
 ## Project layout and backend dependencies
 
-- `frontend/` contains Nickel's customer-facing web app.
+- `frontend/` contains Nickel's independent React/TypeScript customer-facing web app, built with Vite.
 - `backend/` contains Nickel's FastAPI service, launched as `nickel.main:app`.
 - `backend/pyproject.toml` defines Nickel's dependencies, including FastAPI, Uvicorn, Pydantic, SQLAlchemy, PyJWT, psycopg, and `descript-sdk`.
 - Nickie is a separate application in the sibling `../nickel-agent/` directory. It has its own FastAPI service, `pyproject.toml`, configuration, and runtime dependencies. The two backends are separate processes; the shared Descript SDK is the integration library, not a shared application backend.
+
+## App links
+
+- Nickel customer app: run locally at [http://localhost:5173](http://localhost:5173). No Nickel Vercel deployment URL is configured in this repository yet.
+- Nickie financial agent: [https://usenickie.vercel.app/](https://usenickie.vercel.app/)
+- Descript API and SDK docs: [https://descript-ffch.onrender.com/docs](https://descript-ffch.onrender.com/docs)
+
+Nickel and Nickie use Neon Postgres with separate schemas and runtime roles. Neon is a PostgreSQL database, so its schema is managed with SQL migrations.
 
 ## Host the API on Render
 
@@ -29,7 +37,7 @@ Add these values in the Render service's Environment settings, not in source con
 - `NICKEL_CORS_ORIGINS` set to the deployed Nickel frontend origin.
 - `NICKEL_DESCRIPT_AUDIENCE` set to the same audience Nickie uses as `NICKEL_AUDIENCE`.
 
-After deployment, set `window.NICKEL_API_URL` in the Nickel frontend before `main.js` loads, using the public URL of this service.
+After deployment, set `VITE_NICKEL_API_URL` in the Nickel frontend to the public URL of this service.
 
 ## Descript SDK integration (Nickel backend)
 
@@ -57,11 +65,23 @@ Serve the customer application separately:
 
 ```bash
 cd frontend
-python3 -m http.server 5173
+pnpm install
+pnpm dev
 ```
 
 Open `http://localhost:5173`. Customers can create an account, inspect balances, grant scoped access to a Descript Agent ID, revoke that access, and review or approve agent-prepared transfers.
-For production static hosting, set `window.NICKEL_API_URL` to the public Nickel API URL before `main.js` loads. The frontend only falls back to localhost during local development.
+
+## Deploy the frontend to Vercel
+
+Create a separate Vercel project for this repository and set its **Root Directory** to `nickel/frontend`. Vercel will detect Vite from `package.json`.
+
+| Vercel setting | Value |
+| --- | --- |
+| Build Command | `pnpm build` |
+| Output Directory | `dist` |
+| Environment Variable | `VITE_NICKEL_API_URL` set to the deployed Nickel API URL |
+
+After the first successful deployment, add its public URL to this section and set that same origin in the Nickel API's `NICKEL_CORS_ORIGINS`. The frontend never contains backend secrets.
 
 Configure `DESCRIPT_PLATFORM_ID`, `DESCRIPT_PLATFORM_CLIENT_ID`, and `DESCRIPT_PLATFORM_CLIENT_SECRET` on the backend only. Agent private keys remain in the agent runtime and are never requested by Nickel. This is a simulated bank; do not use real financial or personal data.
 
