@@ -71,6 +71,7 @@ Each backend has its own `pyproject.toml`, `uv.lock`, configuration, and runtime
 - [Nickie frontend](https://usenickie.vercel.app/)
 - Nickel frontend: run `pnpm install && pnpm dev` from `nickel/frontend`, then open [http://localhost:5173](http://localhost:5173). A public Nickel Vercel deployment is not configured in this repository yet.
 - [Descript API documentation](https://descript-ffch.onrender.com/docs)
+- See [TESTING.md](TESTING.md) for the local Descript signed-challenge demo, customer-grant checks, and automated test commands.
 
 Production Nickel and Nickie backends use Neon Postgres with distinct schemas and runtime roles. Nickel retains SQLite as a local fallback. Neon is PostgreSQL, so its schema changes are applied using SQL migrations.
 

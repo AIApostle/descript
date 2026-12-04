@@ -16,6 +16,7 @@ Nickel is an independent simulated banking application defined in [PRD.md](./PRD
 - Descript API and SDK docs: [https://descript-ffch.onrender.com/docs](https://descript-ffch.onrender.com/docs)
 
 Nickel and Nickie use Neon Postgres with separate schemas and runtime roles. Neon is a PostgreSQL database, so its schema is managed with SQL migrations.
+For the local Descript account-opening and customer-grant walkthrough, see the repository's [TESTING.md](../TESTING.md).
 
 ## Host the API on Render
 

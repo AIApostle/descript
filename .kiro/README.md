@@ -1,112 +1,29 @@
-# Design Taste Skill for Descript
+# Kiro workspace guidance
 
-This directory contains the Design Taste skill configuration for the Descript agent identity platform. The skill provides design system guidance, component specifications, and quality gates to ensure consistent, high-quality implementation.
+This repository uses Kiro-compatible workspace steering under `.kiro/steering/`. Steering is persistent project context, not a build system or a feature specification.
 
-## What's Included
+## Steering available
 
-### 1. Design System Documentation
-- **`steering/design-taste.md`** — Complete design system specification with:
-  - Color palette and usage guidelines
-  - Typography scale and font choices
-  - Component design rules (buttons, forms, cards)
-  - Layout principles and spacing system
-  - Motion and interaction guidelines
-  - Accessibility requirements (WCAG 2.1 AA)
-  - Quality gates and pre-flight checks
+- `product.md`, `tech.md`, and `structure.md` are foundation files marked `inclusion: always`.
+- `testing.md` is an auto-included guide for relevant testing requests.
+- `design-taste.md` contains the existing design direction. It is not a substitute for each application's product requirements.
 
-### 2. Design Tokens
-The design system uses Tailwind CSS with custom extensions defined in:
-- `tailwind.config.js` — Design token configuration
-- `src/index.css` — Global styles and CSS variables
+Kiro reads workspace steering from `.kiro/steering/`. Keep secrets out of all steering files because they are part of the repository.
 
-### 3. Implementation Guidelines
+## Specs, hooks, and other Kiro features
 
-#### For Developers:
-1. **Read the Design Taste document** before implementing any UI
-2. **Follow the component patterns** exactly as specified
-3. **Use the provided design tokens** (colors, spacing, typography)
-4. **Run quality checks** before committing changes
-5. **Test accessibility** with keyboard navigation and screen readers
+- **Specs** are feature-scoped requirements, design, and implementation tasks. There are no feature specs or Kiro hooks configured in this repository yet. Start a spec when a feature has a concrete scope and acceptance criteria.
+- **Hooks** automate a task in response to configured events. None are configured here; do not add automatic commands without an explicit need and review.
+- **MCP servers, custom agents, and skills** extend Kiro's tools or task-specific context. Add them only when a specific workflow needs them.
 
-#### For Design Review:
-1. **Check button contrast** — All CTAs must pass WCAG AA
-2. **Verify form accessibility** — Labels, errors, focus states
-3. **Test mobile responsiveness** — Touch targets, stacking behavior
-4. **Review layout variety** — Avoid repetitive patterns
-5. **Check visual hierarchy** — Clear importance ordering
+When requirements are ambiguous, ask the product owner focused questions before drafting a spec or implementing behavior. In particular, do not invent the value, eligibility, or rules for a bonus prize/reward. The requested prize has not been specified yet.
 
-## Key Design Principles
+Suggested Kiro prompt for the next product spec:
 
-### 1. Product Identity
-Descript is infrastructure for AI agent identities. The design must communicate:
-- **Trust & Verification** — Cryptographic proofs, secure credentials
-- **Infrastructure** — Developer-grade, reliable platform  
-- **Connectivity** — Agents connecting across platforms
-- **Developer Experience** — Clean SDKs, clear documentation
+> Review the existing PRDs, app READMEs, and `.kiro/steering/`. Before drafting a feature spec, ask me focused questions one at a time about missing product decisions and acceptance criteria. Do not assume a bonus-prize amount or eligibility, public deployment URL, or credentials. After I answer, create a Kiro spec with requirements, design, and tasks, then wait for my approval before implementation.
 
-### 2. Visual Language
-- **Professional but approachable** — Serious infrastructure, friendly UX
-- **Technical but clear** — Developer-focused but understandable
-- **Modern but timeless** — Current design patterns without trend-chasing
-- **Accessible by default** — WCAG 2.1 AA compliance
+## Official documentation
 
-### 3. Layout Discipline
-- **Hero sections** — Fit in viewport, clear hierarchy
-- **Navigation** — Clean, responsive, accessible
-- **Section variety** — Avoid repetitive patterns
-- **White space** — Balanced visual density
-
-## Quality Gates
-
-### Pre-Flight Checks (Before Shipping)
-1. ✅ **Button Contrast** — All CTAs pass WCAG AA contrast
-2. ✅ **Form Accessibility** — Labels, errors, focus states correct
-3. ✅ **Hero Viewport Fit** — Hero visible without scroll on desktop
-4. ✅ **Layout Variety** — No more than 2 consecutive similar layouts
-5. ✅ **Eyebrow Restraint** — Max 1 eyebrow per 3 sections
-6. ✅ **CTA Uniqueness** — No duplicate intent CTAs
-7. ✅ **Mobile Responsiveness** — Touch targets ≥44px, no horizontal scroll
-
-### Performance Targets
-- Lighthouse score: >90
-- Page load: <3s
-- Bundle size: <200KB gzipped
-- No layout shifts
-
-## Usage with Kiro
-
-When Kiro works on the Descript frontend, it should:
-1. **Always read** the design taste skill first
-2. **Apply the design principles** consistently
-3. **Use the provided design tokens** (not arbitrary values)
-4. **Run quality checks** before declaring completion
-5. **Test on mobile** and with accessibility tools
-
-## Design Dials
-
-The current dial settings for Descript:
-- **VARIANCE**: 7 (balanced layout diversity)
-- **MOTION**: 6 (moderate, purposeful animation)
-- **DENSITY**: 4 (moderate white space)
-
-## File Structure
-
-```
-.kiro/
-├── README.md                    # This file
-├── package.json                 # Design skill package
-└── steering/
-    └── design-taste.md          # Complete design system specification
-```
-
-## Related Files
-
-- `tailwind.config.js` — Design token configuration
-- `src/index.css` — Global styles with design tokens
-- `src/App.tsx` — Main application with design system applied
-
----
-
-**Maintained by:** Descript Platform Team  
-**Last Updated:** November 2026  
-**Design System Version:** 1.0
+- [Kiro steering](https://kiro.dev/docs/steering/)
+- [Kiro specs](https://kiro.dev/docs/specs/)
+- [Kiro hooks](https://kiro.dev/docs/hooks/)

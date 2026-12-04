@@ -9,6 +9,7 @@ Nickie's Descript identity is distinct from a human customer's identity. A user 
 - Nickie financial agent: [https://usenickie.vercel.app/](https://usenickie.vercel.app/)
 - Nickel customer app: local Vite development at [http://localhost:5173](http://localhost:5173); a public Nickel Vercel URL has not been configured yet.
 - Descript API and SDK docs: [https://descript-ffch.onrender.com/docs](https://descript-ffch.onrender.com/docs)
+- For the end-to-end Descript signed-challenge and Nickel access walkthrough, see [TESTING.md](../TESTING.md).
 
 ## Project layout and backend dependencies
 
