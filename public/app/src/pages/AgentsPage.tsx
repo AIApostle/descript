@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Activity, Bot, Plus, Search, ShieldAlert } from 'lucide-react';
+import { Activity, ArrowRight, Bot, Plus, Search, ShieldAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { DashboardLayout } from '../components/layout/DashboardLayout';
 import { useAgents } from '../context/AgentContext';
@@ -45,10 +45,10 @@ export default function AgentsPage() {
           {error && <div role="alert" className="px-4 py-3 text-sm text-red-600">Unable to load agents. {error}</div>}
           {isLoading && agents.length === 0 ? <div className="space-y-3 p-4" aria-label="Loading agents">{[0, 1, 2].map((row) => <div key={row} className="h-14 animate-pulse rounded-md bg-base-100 dark:bg-base-800" />)}</div> : visibleAgents.length ? (
             <div className="divide-y divide-base-200 dark:divide-base-800">
-              {visibleAgents.map((agent) => <Link key={agent.id} to={`/agents/${agent.id}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 transition-colors hover:bg-base-50 dark:hover:bg-base-800/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-descript-500">
+              {visibleAgents.map((agent) => <Link key={agent.id} to={`/agents/${agent.id}`} className="group flex flex-wrap items-center justify-between gap-3 px-4 py-4 transition-colors hover:bg-base-50 dark:hover:bg-base-800/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-descript-500">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-base-100 text-base-600 dark:bg-base-800 dark:text-base-200"><Bot className="h-4 w-4" /></span>
                   <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-2"><strong className="truncate text-sm font-semibold text-base-900 dark:text-base-100">{agent.name}</strong><span className={`rounded px-2 py-0.5 text-[10px] font-medium capitalize ${agent.status === 'active' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-base-100 text-base-600 dark:bg-base-800 dark:text-base-300'}`}>{agent.status}</span></span><span className="mt-1 flex flex-wrap gap-x-2 text-xs text-base-500"><span>{agent.address || agent.residence}</span><code>{truncateMiddle(agent.id, 12)}</code></span></span>
-                  <span className="ml-auto flex items-center gap-4"><time className="text-[11px] text-base-400" dateTime={agent.createdAt}>{formatRelativeTime(agent.createdAt)}</time><span className="rounded-md border border-base-200 px-3 py-1.5 text-xs font-medium text-base-700 dark:border-base-700 dark:text-base-200">Manage agent</span></span>
+                  <span className="ml-auto flex items-center gap-4"><time className="text-[11px] text-base-400" dateTime={agent.createdAt}>{formatRelativeTime(agent.createdAt)}</time><span className="inline-flex items-center gap-2 text-xs font-semibold text-descript-600 group-hover:text-descript-700 dark:text-descript-300">Manage agent <ArrowRight className="h-3.5 w-3.5" /></span></span>
                 </Link>)}
             </div>
           ) : <div className="px-5 py-14 text-center"><Bot className="mx-auto h-6 w-6 text-base-400" /><h3 className="mt-3 text-sm font-semibold text-base-900 dark:text-base-100">{agents.length ? 'No agents match these filters' : 'No agents registered yet'}</h3><p className="mt-1 text-xs text-base-500">{agents.length ? 'Change the search or filters to see more agents.' : 'Register an agent to create its permanent identity and signing key.'}</p>{!agents.length && <Link to="/agents/new" className="mt-4 inline-flex items-center gap-2 rounded-md bg-descript-600 px-3 py-2 text-xs font-semibold text-white hover:bg-descript-700"><Plus className="h-4 w-4" />Register Agent</Link>}</div>}
