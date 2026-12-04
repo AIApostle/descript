@@ -74,16 +74,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 
 .brand-mark {
-  display: grid;
+  display: block;
   width: 31px;
   height: 31px;
-  place-items: center;
   border-radius: 9px;
-  background: var(--accent);
-  color: #f4f8f3;
-  font-family: Georgia, serif;
-  font-size: 19px;
-  font-weight: 700;
 }
 
 .new-chat-button {
@@ -196,7 +190,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   font-size: 10px;
 }
 
-.sidebar-footer img { width: 17px; height: 17px; border-radius: 50%; }
 .sidebar-close, .sidebar-toggle, .mobile-brand { display: none; }
 
 .chat-main {
@@ -647,7 +640,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .account-switch button { padding: 0; border: 0; background: transparent; color: var(--accent); font-size: inherit; font-weight: 700; }
 .account-error { margin: 0 0 15px; padding: 10px 11px; border: 1px solid #eadbd2; border-radius: 9px; background: #fffaf7; color: var(--error); font-size: 11px; line-height: 1.5; }
 .account-attribution { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 28px 0 0; color: var(--text-muted); font-size: 10px; }
-.account-attribution img { width: 17px; height: 17px; border-radius: 50%; }
 .account-loading { color: var(--text-muted); font-size: 13px; }
 .account-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 7px; color: var(--text-muted); font-size: 11px; }
 .account-footer span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -676,7 +668,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   body, .workspace { background: #171d19; }
   .sidebar { background: #1a211c; }
   .conversation-link:hover, .conversation-active { border-color: #39453c; background: #29332b; }
-  .assistant-avatar, .brand-mark { color: #17241a; }
+  .assistant-avatar { color: #17241a; }
   .user-avatar { background: #354139; color: #d2dbd3; }
   .message-user .message-content { background: #29332b; }
   .tool-activity { border-color: #405943; }
@@ -729,7 +721,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .topbar { gap: 8px; padding: 0 12px; }
   .topbar-leading { gap: 8px; }
   .mobile-brand { display: flex; align-items: center; gap: 7px; font-size: 12px; }
-  .mobile-brand .brand-mark { width: 27px; height: 27px; font-size: 16px; }
+  .mobile-brand .brand-mark { width: 27px; height: 27px; }
   .chat-title { display: none; }
   .topbar-actions { gap: 5px; }
   .welcome { width: min(100% - 32px, 520px); margin: clamp(40px, 8vh, 72px) auto 35px; }

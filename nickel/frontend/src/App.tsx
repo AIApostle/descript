@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import {
   ArrowClockwise,
-  Bank,
   CheckCircle,
   Copy,
   SignOut,
@@ -149,7 +148,7 @@ function useNickelApi(token: string) {
 function Brand() {
   return (
     <a className="nickel-brand" href="/" aria-label="Nickel home">
-      <span className="nickel-mark"><Bank size={19} weight="fill" /></span>
+      <img className="nickel-mark" src="/nickel-mark.svg" alt="" />
       <span>Nickel</span>
     </a>
   );
@@ -158,7 +157,6 @@ function Brand() {
 function DescriptLink() {
   return (
     <a className="descript-attribution" href="https://descript-ffch.onrender.com/docs" target="_blank" rel="noreferrer">
-      <img className="descript-logo" src="/assets/descript-logo.png" alt="" />
       <span>Agent identity by Descript</span>
     </a>
   );

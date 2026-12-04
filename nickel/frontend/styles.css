@@ -34,9 +34,8 @@ button { cursor: pointer; }
 }
 .auth-intro { max-width: 560px; }
 .nickel-brand { display: inline-flex; align-items: center; gap: 9px; color: var(--text); font-size: 17px; font-weight: 800; letter-spacing: -.04em; text-decoration: none; }
-.nickel-mark { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 8px; background: var(--accent); color: #fff; font-family: Georgia, serif; font-size: 19px; }
+.nickel-mark { display: block; width: 32px; height: 32px; border-radius: 8px; }
 .descript-attribution { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
-.descript-logo { width: 24px; height: 24px; border-radius: 50%; }
 .auth-intro h1, .dashboard-title h1 { margin: 28px 0 16px; font-size: clamp(38px, 5vw, 60px); line-height: 1.02; letter-spacing: -.055em; }
 .auth-intro p { max-width: 50ch; color: var(--muted); font-size: 17px; line-height: 1.7; }
 .auth-intro .fine-print { margin-top: 40px; font-size: 13px; }

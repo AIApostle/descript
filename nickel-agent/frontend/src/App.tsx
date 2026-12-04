@@ -584,7 +584,7 @@ export default function App() {
       <main className="account-page">
         <section className="account-card" aria-labelledby="account-title">
           <a className="brand account-brand" href={import.meta.env.BASE_URL} aria-label="Nickie home">
-            <span className="brand-mark">N</span>
+            <img className="brand-mark" src={`${import.meta.env.BASE_URL}nickie-mark.svg`} alt="" />
             <span>nickie</span>
           </a>
           <p className="account-eyebrow">YOUR FINANCIAL AGENT</p>
@@ -655,7 +655,6 @@ export default function App() {
             </button>
           </p>
           <p className="account-attribution">
-            <img src={`${import.meta.env.BASE_URL}descript-logo.png`} alt="" />
             Agent identity secured by Descript
           </p>
         </section>
@@ -669,7 +668,7 @@ export default function App() {
       <aside className={`sidebar${sidebarOpen ? " sidebar-open" : ""}`}>
         <div className="sidebar-top">
           <a className="brand" href={import.meta.env.BASE_URL} aria-label="Nickie home">
-            <span className="brand-mark">N</span>
+            <img className="brand-mark" src={`${import.meta.env.BASE_URL}nickie-mark.svg`} alt="" />
             <span>nickie</span>
           </a>
           <button className="icon-button sidebar-close" aria-label="Close conversation menu" onClick={() => setSidebarOpen(false)}>
@@ -716,7 +715,6 @@ export default function App() {
 
         <div className="sidebar-bottom">
           <div className="sidebar-footer">
-            <img src={`${import.meta.env.BASE_URL}descript-logo.png`} alt="" />
             <span>Identity secured by Descript</span>
           </div>
           <div className="account-footer">
@@ -733,7 +731,7 @@ export default function App() {
               <SidebarSimple size={20} />
             </button>
             <div className="mobile-brand">
-              <span className="brand-mark">N</span>
+              <img className="brand-mark" src={`${import.meta.env.BASE_URL}nickie-mark.svg`} alt="" />
               <strong>Nickie</strong>
             </div>
             <span className="chat-title">{activeThread?.title ?? "New chat"}</span>

@@ -33,6 +33,8 @@ Create a separate **Native Python web service** for Nickie with these settings:
 
 The readiness endpoint checks access to Nickie's user, conversation, and message tables and returns `503` until its migrations and database grants are available. `/healthz` and `/readyz` are aliases.
 
+The existing Render service's Start Command must use the package-qualified ASGI target `nickel_agent.main:app`. Do not use `main:app`; the app has relative imports and will fail to load when imported as a top-level module. If Render logs still show `uvicorn main:app`, replace that service-level Start Command with the exact command in the table above. A repository change does not override an existing dashboard setting.
+
 `uv.lock` is already in this root, so Render detects and installs `uv`. The SDK source is in the sibling `sdk/` directory. Use Render's native Python runtime because Docker services cannot read files outside their root directory. If using build filters, include both `nickel-agent/**` and `sdk/**` so SDK changes also trigger a deploy. See [Render monorepo support](https://render.com/docs/monorepo-support) and [Render's uv setup](https://render.com/docs/uv-version).
 
 The deployed Nickie API is [https://descript-1.onrender.com](https://descript-1.onrender.com). Set these service-specific values in that Render service's Environment settings:
