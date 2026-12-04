@@ -15,6 +15,46 @@ Use test identities and a disposable Nickel database or Neon development branch.
 
 Set `NICKEL_DESCRIPT_AUDIENCE` in Nickel's backend to the same value as Nickie's `NICKEL_AUDIENCE`. Configure Descript environment and API URL consistently for the credentials you use. Never put any of these secrets in either frontend's environment.
 
+## Test Descript by itself
+
+This checks the Descript API and developer dashboard before connecting the two banking applications. The local backend uses its SQLite development database by default; do not use production credentials or real customer data.
+
+In terminal 1:
+
+```bash
+cd backend
+uv sync --group dev
+uv run uvicorn backend.main:app --reload --port 8000
+```
+
+In terminal 2:
+
+```bash
+cd public/app
+npm install
+npm run dev
+```
+
+Open [http://localhost:5173](http://localhost:5173). Create a disposable developer account, register an agent, then register an App for Nickel. Check the agent and App details in the dashboard. The App credential is shown once; copy its platform ID, client ID, and client secret into Nickel's backend environment in the next section. Verify the API is healthy at [http://localhost:8000/health](http://localhost:8000/health) and inspect its routes at [http://localhost:8000/docs](http://localhost:8000/docs).
+
+## Test Descript's automated checks
+
+Run the API tests:
+
+```bash
+cd backend
+uv sync --group dev
+uv run pytest -q
+```
+
+Run the SDK tests:
+
+```bash
+cd sdk
+uv sync --group dev
+uv run pytest -q
+```
+
 ## Start Nickel
 
 In terminal 1:
@@ -22,10 +62,10 @@ In terminal 1:
 ```bash
 cd nickel/backend
 uv sync
-cp .env.example .env
+cp -n .env.example .env
 ```
 
-Edit `.env` with a random `NICKEL_TOKEN_SECRET` of at least 32 characters and the Descript platform credentials. For the local frontend, retain `NICKEL_CORS_ORIGINS=http://localhost:5173`. For a Postgres test, set `NICKEL_DATABASE_URL` to the disposable Nickel development database and apply the Nickel migrations described in [nickel/README.md](nickel/README.md).
+Edit `.env` with a random `NICKEL_TOKEN_SECRET` of at least 32 characters, the Descript API URL `http://localhost:8000`, `DESCRIPT_ENVIRONMENT=development`, and the platform ID, client ID, and client secret created in Descript. Set `NICKEL_DESCRIPT_AUDIENCE` to the same audience Nickie will use. For the local frontend, retain `NICKEL_CORS_ORIGINS=http://localhost:5173`. For a Postgres test, set `NICKEL_DATABASE_URL` to the disposable Nickel development database and apply the Nickel migrations described in [nickel/README.md](nickel/README.md).
 
 Start the API:
 
@@ -55,10 +95,10 @@ In terminal 3:
 ```bash
 cd nickel-agent
 uv sync
-cp .env.example .env
+cp -n .env.example .env
 ```
 
-Set `GOOGLE_API_KEY`, `NICKIE_DATABASE_URL`, and a separate random `NICKIE_TOKEN_SECRET`. Set `NICKEL_API_URL=http://localhost:8001`, and set `NICKEL_AUDIENCE` to match Nickel's `NICKEL_DESCRIPT_AUDIENCE`.
+Set `GOOGLE_API_KEY`, `NICKIE_DATABASE_URL`, and a separate random `NICKIE_TOKEN_SECRET`. The Gemini key belongs only in `nickel-agent/.env`; never put it in the frontend or commit it. For a fully local Descript test, set `DESCRIPT_API_URL=http://localhost:8000` and `DESCRIPT_ENVIRONMENT=development`. Set `NICKEL_API_URL=http://localhost:8001`, and set `NICKEL_AUDIENCE` to match Nickel's `NICKEL_DESCRIPT_AUDIENCE`.
 
 For an existing Descript identity, configure its Agent ID, address, and private key on this backend only. To register a dedicated test identity automatically, configure the Descript API credential and set `DESCRIPT_AUTO_REGISTER=true`; keep `.nickel-agent/` on persistent local storage.
 
