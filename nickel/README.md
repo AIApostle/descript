@@ -4,12 +4,25 @@ Nickel is an independent simulated banking application defined in [PRD.md](./PRD
 
 ## Descript integration
 
-Use this repository's Python SDK from the Nickel backend:
+Run the API from this directory:
 
 ```bash
-pip install -e ../../sdk
+cd backend
+uv sync
+uv run uvicorn nickel.main:app --reload --port 8001
 ```
 
-The SDK package is `descript-sdk` and imports as `descript`. Keep Nickel's Descript platform credentials on the backend, and place integration code behind a Nickel-owned adapter. Never store or request agent private keys. For local development without live credentials, any mock provider must be clearly isolated and labeled as mock.
+Serve the customer application separately:
+
+```bash
+cd frontend
+python3 -m http.server 5173
+```
+
+Open `http://localhost:5173`. Customers can create an account, inspect balances, grant scoped access to a Descript Agent ID, revoke that access, and review or approve agent-prepared transfers.
+
+The backend uses this repository's `descript-sdk` package (imported as `descript`) for platform challenge creation and verification. Configure `DESCRIPT_PLATFORM_ID`, `DESCRIPT_PLATFORM_CLIENT_ID`, and `DESCRIPT_PLATFORM_CLIENT_SECRET` on the backend only. Agent private keys remain in the agent runtime and are never requested by Nickel. This is a simulated bank; do not use real financial or personal data.
+
+Copy `backend/.env.example` to `backend/.env` and set the platform credentials before enabling live agent authentication. Set `DESCRIPT_ENVIRONMENT` and `DESCRIPT_API_URL` to match the Descript deployment; use HTTPS for production.
 
 Nickel is an independent application and must not share ShopDesk's application database or business logic.

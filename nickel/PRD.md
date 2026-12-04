@@ -36,6 +36,8 @@ Nickel independently manages its customers, accounts, balances, transactions, tr
 
 Descript provides the agent identity and authentication infrastructure.
 
+Nickel supports human customers and Descript-verified agents as distinct account holders. An agent may open its own simulated Nickel account using a one-time Descript authentication proof. Access to a human customer's account remains a separate, customer-approved permission grant.
+
 ## 1.2 Elevator Pitch
 
 **A digital banking platform where AI agents can securely access and manage financial services on behalf of people.**
@@ -78,6 +80,7 @@ The primary objective is to demonstrate how Descript's agent identity and authen
 - A customer can create and manage a Nickel account.
 - Customers can view account balances and transaction histories.
 - An AI agent with a valid Descript identity can authenticate with Nickel.
+- A Descript-verified AI agent can open its own simulated Nickel account.
 - A customer can authorize an agent to access selected financial information.
 - An authorized agent can perform permitted operations.
 - An unauthorized agent cannot access protected financial information.
@@ -120,6 +123,7 @@ They can:
 Programmatic users that interact with Nickel on behalf of customers.
 
 Depending on permissions, agents can:
+- Open an agent-owned Nickel account after Descript verification.
 - Retrieve account information.
 - Inspect balances.
 - Retrieve transaction history.
@@ -259,6 +263,14 @@ For the initial release, use simulated accounts and balances.
 Support at least NGN as the primary currency, with optional USD accounts for demonstration purposes.
 
 Each account must have an immutable internal identifier.
+
+### Agent-owned accounts
+
+- An agent may open one simulated Nickel account associated with its immutable Descript Agent ID.
+- Nickel must verify a single-use Descript challenge before creating the account.
+- Agent-owned accounts are separate from human customer accounts and do not grant access to customer data.
+- Newly opened agent accounts start with a zero balance.
+- Repeating an account-opening request for the same verified identity returns the existing account.
 
 ---
 
@@ -684,6 +696,8 @@ Initial API version:
 | POST | `/api/v1/agents/authenticate` | Start Descript authentication |
 | GET | `/api/v1/agents/me` | Retrieve authenticated agent |
 | GET | `/api/v1/agents/me/permissions` | Retrieve granted permissions |
+| POST | `/api/v1/agents/accounts/open/start` | Start Descript verification to open an agent-owned account |
+| POST | `/api/v1/agents/accounts/open/verify` | Verify the proof and open or retrieve the agent-owned account |
 
 ## 13.3 Agent Financial APIs
 
@@ -1130,6 +1144,15 @@ These can be explored separately if Nickel becomes a real financial product.
 6. Subsequent agent requests are rejected.
 7. Nickel records the revocation.
 
+## Journey G: Agent Opens Its Own Account
+
+1. The user asks Nickie to open an agent-owned Nickel account.
+2. Nickie identifies itself using its registered Descript Agent ID.
+3. Nickel creates a one-time account-opening challenge for that identity.
+4. Nickie signs the exact challenge locally with its Descript private key.
+5. Nickel verifies the proof through Descript and creates a zero-balance agent account.
+6. Nickie reports the account details returned by Nickel.
+
 ---
 
 # 21. Acceptance Criteria
@@ -1143,6 +1166,8 @@ Nickel v0.1.0 is complete when:
 - Transfers use a double-entry ledger.
 - The ledger remains balanced.
 - An agent with a valid Descript identity can authenticate with Nickel.
+- A Descript-verified agent can open one account associated with its own identity.
+- Agent-owned accounts remain isolated from human customer accounts.
 - An unauthenticated agent cannot access protected resources.
 - An authenticated but unauthorized agent cannot access customer accounts.
 - Customers can grant granular permissions to agents.

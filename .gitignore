@@ -7,6 +7,8 @@
 # Cryptographic private keys (prevent accidental commits)
 *.pem
 *.key
+.nickel-agent/
+.strands/
 
 # Local databases
 *.db

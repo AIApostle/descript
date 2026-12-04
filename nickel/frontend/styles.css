@@ -1,0 +1,131 @@
+:root {
+  color-scheme: light dark;
+  font-family: Inter, "Segoe UI", sans-serif;
+  color: #202a23;
+  background: #f3f5f1;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --surface: #ffffff;
+  --surface-muted: #e9eee8;
+  --text: #202a23;
+  --muted: #647066;
+  --line: #d7ded6;
+  --accent: #214f36;
+  --danger: #a33b34;
+}
+
+* { box-sizing: border-box; }
+
+body { margin: 0; min-width: 320px; min-height: 100dvh; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+
+.page-shell { min-height: 100dvh; }
+.loading { padding: 48px; color: var(--muted); }
+.auth-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 430px);
+  align-items: center;
+  gap: clamp(40px, 8vw, 130px);
+  width: min(1120px, calc(100% - 48px));
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 64px 0;
+}
+.auth-intro { max-width: 560px; }
+.nickel-brand { display: inline-flex; align-items: center; gap: 9px; color: var(--text); font-size: 17px; font-weight: 800; letter-spacing: -.04em; text-decoration: none; }
+.nickel-mark { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 8px; background: var(--accent); color: #fff; font-family: Georgia, serif; font-size: 19px; }
+.descript-attribution { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
+.descript-logo { width: 24px; height: 24px; border-radius: 50%; }
+.auth-intro h1, .dashboard-title h1 { margin: 28px 0 16px; font-size: clamp(38px, 5vw, 60px); line-height: 1.02; letter-spacing: -.055em; }
+.auth-intro p { max-width: 50ch; color: var(--muted); font-size: 17px; line-height: 1.7; }
+.auth-intro .fine-print { margin-top: 40px; font-size: 13px; }
+.auth-panel { padding: 28px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; background: var(--surface-muted); border-radius: 8px; }
+.tab { height: 38px; border: 0; border-radius: 6px; color: var(--muted); background: transparent; font-weight: 700; }
+.tab.selected { color: var(--text); background: var(--surface); }
+.auth-form { display: grid; gap: 16px; margin-top: 24px; }
+.auth-form h2 { margin: 0 0 2px; font-size: 22px; letter-spacing: -.03em; }
+.field { display: grid; gap: 7px; color: var(--text); font-size: 12px; font-weight: 750; }
+.field input { width: 100%; height: 42px; padding: 0 11px; border: 1px solid #b9c5ba; border-radius: 7px; background: var(--surface); color: var(--text); }
+.field input:focus { border-color: var(--accent); outline: 3px solid rgb(33 79 54 / 16%); }
+.button { min-height: 38px; padding: 0 13px; border: 1px solid transparent; border-radius: 7px; font-size: 12px; font-weight: 800; transition: transform .16s ease, background .16s ease; }
+.button:active { transform: scale(.98); }
+.button.primary { color: #fff; background: var(--accent); }
+.button.primary:hover { background: #173c28; }
+.button.quiet { color: var(--text); border-color: var(--line); background: var(--surface); }
+.notice { min-height: 20px; margin-top: 12px; color: var(--accent); font-size: 13px; }
+.notice.error { color: var(--danger); }
+
+.dashboard { width: min(1160px, calc(100% - 48px)); margin: 0 auto; padding-bottom: 56px; }
+.topbar { display: flex; align-items: center; gap: 20px; min-height: 72px; border-bottom: 1px solid var(--line); }
+.topbar .nickel-brand { margin-right: auto; }
+.account-label { display: grid; gap: 2px; text-align: right; font-size: 13px; font-weight: 700; }
+.muted { color: var(--muted); font-size: 12px; font-weight: 450; overflow-wrap: anywhere; }
+.dashboard-title { margin: 46px 0 20px; }
+.dashboard-title h1 { margin: 12px 0 0; font-size: clamp(32px, 4vw, 46px); }
+.eyebrow { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .15em; }
+.customer-reference { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 0 28px; }
+.customer-reference code, .agent-id { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.dashboard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+.section { min-width: 0; padding: 22px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.section-heading { margin-bottom: 18px; }
+.section-heading h2 { margin: 0; font-size: 19px; letter-spacing: -.03em; }
+.section-heading p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+.account-list, .grant-list, .approval-list, .activity-list { display: grid; gap: 12px; }
+.account-row, .grant-row, .approval-row, .activity-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.account-row > div, .grant-row > div, .approval-row > div:first-child, .activity-row { display: grid; gap: 5px; min-width: 0; }
+.account-row strong, .grant-row strong, .approval-row strong, .activity-row strong { font-size: 13px; }
+.balance { white-space: nowrap; font-size: 14px !important; }
+.amount { white-space: nowrap; color: var(--accent); font-size: 12px !important; }
+.amount.negative { color: var(--danger); }
+.grant-form { display: grid; gap: 14px; }
+.scope-group { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.scope-group legend { padding: 0 6px; color: var(--muted); font-size: 11px; font-weight: 750; }
+.check-field { display: flex; align-items: flex-start; gap: 7px; color: var(--text); font-size: 11px; line-height: 1.45; }
+.check-field input { accent-color: var(--accent); }
+.grant-status { color: var(--accent); font-size: 11px; font-weight: 750; }
+.grant-status.revoked { color: var(--danger); }
+.approval-actions { display: flex; gap: 7px; }
+.empty { color: var(--muted); font-size: 13px; }
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color: #e5ebe5;
+    background: #171d19;
+    --surface: #202923;
+    --surface-muted: #29332b;
+    --text: #e5ebe5;
+    --muted: #a1aea2;
+    --line: #39453b;
+    --accent: #78ad85;
+    --danger: #ef8b82;
+  }
+  .button.primary { color: #122018; }
+  .button.primary:hover { background: #90bf9a; }
+  .field input { border-color: #536255; }
+}
+
+@media (max-width: 760px) {
+  .auth-layout { grid-template-columns: 1fr; align-content: center; gap: 30px; width: min(100% - 32px, 480px); padding: 40px 0; }
+  .auth-intro h1 { max-width: 9ch; margin-top: 20px; font-size: 42px; }
+  .auth-intro p { font-size: 15px; }
+  .auth-intro .fine-print { margin-top: 18px; font-size: 12px; }
+  .auth-panel { padding: 20px; }
+  .dashboard { width: calc(100% - 32px); }
+  .dashboard-grid { grid-template-columns: 1fr; }
+  .topbar { gap: 10px; }
+  .account-label { display: none; }
+  .topbar .descript-attribution { max-width: 24px; overflow: hidden; white-space: nowrap; }
+  .dashboard-title { margin-top: 32px; }
+  .section { padding: 18px; }
+  .scope-group { grid-template-columns: 1fr; }
+  .account-row, .grant-row, .approval-row { align-items: flex-start; }
+  .grant-row, .approval-row { flex-direction: column; }
+  .approval-actions { align-self: stretch; }
+  .approval-actions .button { flex: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
