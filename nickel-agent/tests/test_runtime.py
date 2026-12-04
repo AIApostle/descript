@@ -1,7 +1,9 @@
+import httpx
+import pytest
 from types import SimpleNamespace
 
 import nickel_agent.runtime as runtime_module
-from nickel_agent.runtime import AgentRuntime
+from nickel_agent.runtime import AgentRuntime, GeminiModelsUnavailable
 from nickel_agent.config import Settings
 from nickel_agent.descript_auth import DescriptAgentAuthenticator
 
@@ -40,6 +42,11 @@ def test_gemini_runtime_uses_selected_model_and_scoped_session(monkeypatch):
     monkeypatch.setattr(runtime_module, "Agent", FakeAgent)
     monkeypatch.setattr(runtime_module, "SnapshotSessionManager", lambda **kwargs: kwargs)
     monkeypatch.setattr(runtime_module, "LocalFileStorage", lambda path: path)
+    monkeypatch.setattr(
+        runtime_module,
+        "list_available_gemini_models",
+        lambda _api_key: [{"id": "gemini-2.5-flash"}],
+    )
 
     runtime = AgentRuntime(settings, "customer-agent-session")
     result = runtime.respond("Open my Nickel account", "thread-123", "gemini-2.5-flash")
@@ -50,7 +57,164 @@ def test_gemini_runtime_uses_selected_model_and_scoped_session(monkeypatch):
     assert agent["name"] == "Nickie"
     assert captured["invocation_state"]["agent_session"] == "customer-agent-session"
     assert captured["agent"]["session_manager"]["session_id"].endswith("-thread-123")
-    assert result == {"message": "Handled: Open my Nickel account", "tool_calls": []}
+    assert result == {
+        "message": "Handled: Open my Nickel account",
+        "tool_calls": [],
+        "model_id": "gemini-2.5-flash",
+        "model_fallback": False,
+    }
+
+
+def test_gemini_runtime_falls_back_through_available_models(monkeypatch):
+    settings = Settings(
+        nickel_api_url="http://nickel.test",
+        nickel_audience="nickel.example.com",
+        descript_api_key="",
+        descript_api_url=None,
+        descript_agent_id="agent_test",
+        descript_agent_address="nickel-assistant@atlas.descript.id",
+        descript_private_key="",
+        descript_environment="development",
+        descript_auto_register=False,
+        descript_network="atlas",
+        descript_residence="nickel-assistant",
+        google_api_key="google-test-key",
+        gemini_default_model="gemini-default",
+    )
+    attempts: list[str] = []
+
+    class FakeGeminiModel:
+        def __init__(self, *, model_id, **_kwargs):
+            self.model_id = model_id
+
+    class FakeAgent:
+        def __init__(self, *, model, **_kwargs):
+            self.model_id = model.model_id
+
+        def __call__(self, _message, invocation_state):
+            attempts.append(self.model_id)
+            if self.model_id != "gemini-available":
+                raise httpx.ConnectError("model unavailable")
+            return "Recovered with fallback"
+
+    monkeypatch.setattr(runtime_module, "GeminiModel", FakeGeminiModel)
+    monkeypatch.setattr(runtime_module, "Agent", FakeAgent)
+    monkeypatch.setattr(runtime_module, "SnapshotSessionManager", lambda **kwargs: kwargs)
+    monkeypatch.setattr(runtime_module, "LocalFileStorage", lambda path: path)
+    monkeypatch.setattr(
+        runtime_module,
+        "list_available_gemini_models",
+        lambda _api_key: [{"id": "gemini-default"}, {"id": "gemini-available"}],
+    )
+
+    result = AgentRuntime(settings).respond(
+        "Hello",
+        "thread-456",
+        "gemini-selected",
+        ["gemini-ui-fallback", "gemini-available"],
+    )
+
+    assert attempts == [
+        "gemini-selected",
+        "gemini-default",
+        "gemini-ui-fallback",
+        "gemini-available",
+    ]
+    assert result["model_id"] == "gemini-available"
+    assert result["model_fallback"] is True
+
+
+def test_gemini_runtime_does_not_retry_after_tool_starts(monkeypatch):
+    settings = Settings(
+        nickel_api_url="http://nickel.test",
+        nickel_audience="nickel.example.com",
+        descript_api_key="",
+        descript_api_url=None,
+        descript_agent_id="agent_test",
+        descript_agent_address="nickel-assistant@atlas.descript.id",
+        descript_private_key="",
+        descript_environment="development",
+        descript_auto_register=False,
+        descript_network="atlas",
+        descript_residence="nickel-assistant",
+        google_api_key="google-test-key",
+        gemini_default_model="gemini-default",
+    )
+    attempts: list[str] = []
+
+    class FakeGeminiModel:
+        def __init__(self, *, model_id, **_kwargs):
+            self.model_id = model_id
+
+    class FakeAgent:
+        def __init__(self, *, model, **_kwargs):
+            self.model_id = model.model_id
+
+        def __call__(self, _message, invocation_state):
+            attempts.append(self.model_id)
+            invocation_state["tool_call_started"] = True
+            raise httpx.ConnectError("failed after a tool call")
+
+    monkeypatch.setattr(runtime_module, "GeminiModel", FakeGeminiModel)
+    monkeypatch.setattr(runtime_module, "Agent", FakeAgent)
+    monkeypatch.setattr(runtime_module, "SnapshotSessionManager", lambda **kwargs: kwargs)
+    monkeypatch.setattr(runtime_module, "LocalFileStorage", lambda path: path)
+    monkeypatch.setattr(
+        runtime_module,
+        "list_available_gemini_models",
+        lambda _api_key: [{"id": "gemini-default"}, {"id": "gemini-available"}],
+    )
+
+    with pytest.raises(httpx.ConnectError, match="failed after a tool call"):
+        AgentRuntime(settings, "verified-session").respond("Transfer", "thread-789", "gemini-selected")
+
+    assert attempts == ["gemini-selected"]
+
+
+def test_gemini_runtime_reports_exhausted_model_candidates(monkeypatch):
+    settings = Settings(
+        nickel_api_url="http://nickel.test",
+        nickel_audience="nickel.example.com",
+        descript_api_key="",
+        descript_api_url=None,
+        descript_agent_id="agent_test",
+        descript_agent_address="nickel-assistant@atlas.descript.id",
+        descript_private_key="",
+        descript_environment="development",
+        descript_auto_register=False,
+        descript_network="atlas",
+        descript_residence="nickel-assistant",
+        google_api_key="google-test-key",
+        gemini_default_model="",
+    )
+    attempts: list[str] = []
+
+    class FakeGeminiModel:
+        def __init__(self, *, model_id, **_kwargs):
+            self.model_id = model_id
+
+    class FakeAgent:
+        def __init__(self, *, model, **_kwargs):
+            self.model_id = model.model_id
+
+        def __call__(self, _message, invocation_state):
+            attempts.append(self.model_id)
+            raise httpx.ConnectError("offline")
+
+    monkeypatch.setattr(runtime_module, "GeminiModel", FakeGeminiModel)
+    monkeypatch.setattr(runtime_module, "Agent", FakeAgent)
+    monkeypatch.setattr(runtime_module, "SnapshotSessionManager", lambda **kwargs: kwargs)
+    monkeypatch.setattr(runtime_module, "LocalFileStorage", lambda path: path)
+    monkeypatch.setattr(
+        runtime_module,
+        "list_available_gemini_models",
+        lambda _api_key: [{"id": "gemini-a"}, {"id": "gemini-b"}],
+    )
+
+    with pytest.raises(GeminiModelsUnavailable, match="All 3 available Gemini model attempts failed"):
+        AgentRuntime(settings).respond("Hello", "thread-999", "gemini-selected")
+
+    assert attempts == ["gemini-selected", "gemini-a", "gemini-b"]
 
 
 def test_authenticator_signs_only_the_requested_challenge(monkeypatch):

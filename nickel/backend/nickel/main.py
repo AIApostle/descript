@@ -11,17 +11,25 @@ import sqlite3
 import time
 import uuid
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, AsyncIterator, Iterator
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, EmailStr, Field
 from descript import AuthenticationProof, Descript
+from dotenv import load_dotenv
+import psycopg
+from psycopg.pq import TransactionStatus
+from psycopg.rows import dict_row
+from starlette.concurrency import run_in_threadpool
 
 
 ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 DB_PATH = Path(os.getenv("NICKEL_DATABASE_PATH", ROOT / "nickel.sqlite3"))
+DATABASE_URL = os.getenv("NICKEL_DATABASE_URL", "")
 TOKEN_SECRET = os.getenv("NICKEL_TOKEN_SECRET", "local-development-only-change-me").encode()
 INITIAL_BALANCE = 2_500_000  # ₦25,000.00 in kobo
 DESCRIPT_AUDIENCE = os.getenv("NICKEL_DESCRIPT_AUDIENCE", "nickel.example.com")
@@ -30,20 +38,117 @@ DESCRIPT_PLATFORM_CLIENT_ID = os.getenv("DESCRIPT_PLATFORM_CLIENT_ID")
 DESCRIPT_PLATFORM_CLIENT_SECRET = os.getenv("DESCRIPT_PLATFORM_CLIENT_SECRET")
 DESCRIPT_ENVIRONMENT = os.getenv("DESCRIPT_ENVIRONMENT", "development")
 DESCRIPT_API_URL = os.getenv("DESCRIPT_API_URL")
+INTEGRITY_ERRORS = (sqlite3.IntegrityError, psycopg.IntegrityError)
+_current_tenant: ContextVar[str | None] = ContextVar("nickel_tenant", default=None)
+_current_agent: ContextVar[str | None] = ContextVar("nickel_agent", default=None)
+_current_agent_session: ContextVar[str | None] = ContextVar("nickel_agent_session", default=None)
+_auth_lookup_email: ContextVar[str | None] = ContextVar("nickel_auth_lookup_email", default=None)
+
+
+class PostgresConnection:
+    def __init__(self, connection: psycopg.Connection, context: dict[str, str]) -> None:
+        self._connection = connection
+        self._context = context
+        self._apply_context()
+
+    def _apply_context(self) -> None:
+        self._connection.execute("SET LOCAL search_path TO nickel")
+        for setting, value in self._context.items():
+            self._connection.execute("SELECT set_config(%s, %s, true)", (setting, value))
+
+    def execute(self, query: str, parameters: tuple = ()):
+        if query.strip().upper() == "BEGIN IMMEDIATE":
+            query = "BEGIN"
+        if query.strip().upper() == "BEGIN":
+            if self._connection.info.transaction_status == TransactionStatus.IDLE:
+                self._connection.execute("BEGIN")
+                self._apply_context()
+            return self._connection.cursor()
+        return self._connection.execute(query.replace("?", "%s"), parameters)
+
+    def commit(self) -> None:
+        self._connection.commit()
+        self._apply_context()
+
+    def rollback(self) -> None:
+        self._connection.rollback()
+        self._apply_context()
+
+    def close(self) -> None:
+        if self._connection.info.transaction_status != TransactionStatus.IDLE:
+            self._connection.commit()
+        self._connection.close()
 
 
 @contextmanager
 def db():
-    connection = sqlite3.connect(DB_PATH, timeout=15, isolation_level=None)
-    connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA foreign_keys = ON")
+    if DATABASE_URL:
+        context = {
+            "app.current_tenant": _current_tenant.get() or "",
+            "app.current_agent": _current_agent.get() or "",
+            "app.agent_session_id": _current_agent_session.get() or "",
+            "app.auth_email": _auth_lookup_email.get() or "",
+        }
+        raw_connection = psycopg.connect(DATABASE_URL, row_factory=dict_row)
+        connection = PostgresConnection(raw_connection, context)
+        try:
+            yield connection
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+    else:
+        connection = sqlite3.connect(DB_PATH, timeout=15, isolation_level=None)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
+        try:
+            yield connection
+        finally:
+            connection.close()
+
+
+@contextmanager
+def tenant_scope(tenant_id: str):
+    token = _current_tenant.set(tenant_id)
     try:
-        yield connection
+        yield
     finally:
-        connection.close()
+        _current_tenant.reset(token)
+
+
+@contextmanager
+def agent_scope(agent_id: str):
+    token = _current_agent.set(agent_id)
+    try:
+        yield
+    finally:
+        _current_agent.reset(token)
+
+
+@contextmanager
+def auth_lookup_scope(email: str):
+    token = _auth_lookup_email.set(email)
+    try:
+        yield
+    finally:
+        _auth_lookup_email.reset(token)
+
+
+@contextmanager
+def agent_session_scope(session_id: str):
+    token = _current_agent_session.set(session_id)
+    try:
+        yield
+    finally:
+        _current_agent_session.reset(token)
 
 
 def init_db() -> None:
+    if DATABASE_URL:
+        with db() as conn:
+            conn.execute("SELECT 1")
+        return
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     with db() as conn:
         conn.executescript("""
@@ -63,7 +168,8 @@ def init_db() -> None:
         );
         CREATE TABLE IF NOT EXISTS ledger_entries (
           id TEXT PRIMARY KEY, transaction_id TEXT NOT NULL REFERENCES ledger_transactions(id),
-          account_id TEXT NOT NULL REFERENCES accounts(id), amount_kobo INTEGER NOT NULL,
+          account_id TEXT NOT NULL REFERENCES accounts(id), customer_id TEXT NOT NULL REFERENCES customers(id),
+          amount_kobo INTEGER NOT NULL,
           created_at INTEGER NOT NULL
         );
         CREATE TABLE IF NOT EXISTS beneficiaries (
@@ -203,7 +309,9 @@ def issue_token(customer_id: str) -> str:
     return (body + b"." + base64.urlsafe_b64encode(signature).rstrip(b"=")).decode()
 
 
-def current_customer(authorization: Annotated[str | None, Header()] = None) -> dict:
+async def current_customer(
+    authorization: Annotated[str | None, Header()] = None,
+) -> AsyncIterator[dict]:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "Sign in to continue")
     import base64
@@ -217,11 +325,14 @@ def current_customer(authorization: Annotated[str | None, Header()] = None) -> d
             raise ValueError
     except (ValueError, KeyError, json.JSONDecodeError):
         raise HTTPException(401, "Session expired or invalid") from None
-    with db() as conn:
-        customer = conn.execute("SELECT id,name,email FROM customers WHERE id=?", (payload["sub"],)).fetchone()
-    if customer is None:
-        raise HTTPException(401, "Customer account not found")
-    return dict(customer)
+    tenant_token = _current_tenant.set(payload["sub"])
+    try:
+        customer = await run_in_threadpool(_get_customer_for_request, payload["sub"])
+        if customer is None:
+            raise HTTPException(401, "Customer account not found")
+        yield dict(customer)
+    finally:
+        _current_tenant.reset(tenant_token)
 
 
 Customer = Annotated[dict, Depends(current_customer)]
@@ -235,7 +346,17 @@ def issue_agent_token(session_id: str) -> str:
     return (body + b"." + base64.urlsafe_b64encode(signature).rstrip(b"=")).decode()
 
 
-def current_agent(authorization: Annotated[str | None, Header()] = None) -> dict:
+def _get_customer_for_request(customer_id: str):
+    with db() as conn:
+        return conn.execute(
+            "SELECT id,name,email FROM customers WHERE id=?",
+            (customer_id,),
+        ).fetchone()
+
+
+async def current_agent(
+    authorization: Annotated[str | None, Header()] = None,
+) -> AsyncIterator[dict]:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "Descript-authenticated agent session required")
     import base64
@@ -249,14 +370,30 @@ def current_agent(authorization: Annotated[str | None, Header()] = None) -> dict
             raise ValueError
     except (ValueError, KeyError, json.JSONDecodeError):
         raise HTTPException(401, "Agent session expired or invalid") from None
-    with db() as conn:
-        session = conn.execute(
-            "SELECT * FROM agent_sessions WHERE id=? AND expires_at>?",
-            (payload["sid"], int(time.time())),
-        ).fetchone()
+    session_token = _current_agent_session.set(payload["sid"])
+    try:
+        session = await run_in_threadpool(_get_agent_session_for_request, payload["sid"])
+    finally:
+        _current_agent_session.reset(session_token)
     if session is None:
         raise HTTPException(401, "Agent session is no longer active")
-    return dict(session)
+    tenant_token = _current_tenant.set(session["customer_id"])
+    agent_token = _current_agent.set(session["agent_id"])
+    session_token = _current_agent_session.set(payload["sid"])
+    try:
+        yield dict(session)
+    finally:
+        _current_agent_session.reset(session_token)
+        _current_agent.reset(agent_token)
+        _current_tenant.reset(tenant_token)
+
+
+def _get_agent_session_for_request(session_id: str):
+    with db() as conn:
+        return conn.execute(
+            "SELECT * FROM agent_sessions WHERE id=? AND expires_at>?",
+            (session_id, int(time.time())),
+        ).fetchone()
 
 
 Agent = Annotated[dict, Depends(current_agent)]
@@ -280,16 +417,16 @@ def health():
 def register(body: RegisterBody):
     customer_id, account_id, now = str(uuid.uuid4()), str(uuid.uuid4()), int(time.time())
     number = "10" + str(secrets.randbelow(10**8)).zfill(8)
-    with db() as conn:
+    with tenant_scope(customer_id), db() as conn:
         conn.execute("BEGIN IMMEDIATE")
         try:
             conn.execute("INSERT INTO customers VALUES (?,?,?,?,?)", (customer_id, body.name.strip(), body.email.lower(), password_hash(body.password), now))
             conn.execute("INSERT INTO accounts VALUES (?,?,?,?,?,?,?)", (account_id, customer_id, number, "Everyday account", "NGN", "active", now))
             txid, reference = str(uuid.uuid4()), "NIK-" + secrets.token_hex(6).upper()
             conn.execute("INSERT INTO ledger_transactions VALUES (?,?,?,?,?,?)", (txid, reference, "Opening balance", "system", "nickel", now))
-            conn.execute("INSERT INTO ledger_entries VALUES (?,?,?,?,?)", (str(uuid.uuid4()), txid, account_id, INITIAL_BALANCE, now))
+            conn.execute("INSERT INTO ledger_entries VALUES (?,?,?,?,?,?)", (str(uuid.uuid4()), txid, account_id, customer_id, INITIAL_BALANCE, now))
             conn.commit()
-        except sqlite3.IntegrityError as exc:
+        except INTEGRITY_ERRORS as exc:
             conn.rollback()
             if "email" in str(exc):
                 raise HTTPException(409, "An account with this email already exists") from None
@@ -301,7 +438,7 @@ def register(body: RegisterBody):
 
 @app.post("/api/v1/auth/login")
 def login(body: LoginBody):
-    with db() as conn:
+    with auth_lookup_scope(body.email.lower()), db() as conn:
         row = conn.execute("SELECT * FROM customers WHERE email=?", (body.email.lower(),)).fetchone()
         if row is None or not check_password(body.password, row["password_hash"]):
             raise HTTPException(401, "Email or password is incorrect")
@@ -369,13 +506,22 @@ def list_beneficiaries(customer: Customer):
 @app.post("/api/v1/beneficiaries", status_code=201)
 def add_beneficiary(body: BeneficiaryBody, customer: Customer):
     with db() as conn:
-        account = conn.execute("SELECT id,customer_id FROM accounts WHERE number=? AND status='active'", (body.account_number,)).fetchone()
+        if DATABASE_URL:
+            account = conn.execute(
+                "SELECT id,customer_id FROM lookup_active_account(?)",
+                (body.account_number,),
+            ).fetchone()
+        else:
+            account = conn.execute(
+                "SELECT id,customer_id FROM accounts WHERE number=? AND status='active'",
+                (body.account_number,),
+            ).fetchone()
         if account is None or account["customer_id"] == customer["id"]:
             raise HTTPException(404, "Choose an active Nickel account belonging to another customer")
         beneficiary_id = str(uuid.uuid4())
         try:
             conn.execute("INSERT INTO beneficiaries VALUES (?,?,?,?,?)", (beneficiary_id, customer["id"], account["id"], body.nickname.strip(), int(time.time())))
-        except sqlite3.IntegrityError:
+        except INTEGRITY_ERRORS:
             raise HTTPException(409, "That account is already saved") from None
         return {"id": beneficiary_id, "nickname": body.nickname.strip(), "account_number": body.account_number}
 
@@ -426,8 +572,8 @@ def transfer(body: TransferBody, customer: Customer, idempotency_key: Annotated[
             raise HTTPException(400, "Insufficient funds")
         txid = str(uuid.uuid4())
         conn.execute("INSERT INTO ledger_transactions VALUES (?,?,?,?,?,?)", (txid, reference, body.description.strip(), "customer", customer["id"], now))
-        conn.execute("INSERT INTO ledger_entries VALUES (?,?,?,?,?)", (str(uuid.uuid4()), txid, source["id"], -body.amount_kobo, now))
-        conn.execute("INSERT INTO ledger_entries VALUES (?,?,?,?,?)", (str(uuid.uuid4()), txid, target["id"], body.amount_kobo, now))
+        conn.execute("INSERT INTO ledger_entries VALUES (?,?,?,?,?,?)", (str(uuid.uuid4()), txid, source["id"], customer["id"], -body.amount_kobo, now))
+        conn.execute("INSERT INTO ledger_entries VALUES (?,?,?,?,?,?)", (str(uuid.uuid4()), txid, target["id"], target["customer_id"], body.amount_kobo, now))
         conn.execute("INSERT INTO transfers VALUES (?,?,?,?,?,?,?,?,?,?)", (transfer_id, reference, customer["id"], source["id"], target["id"], body.amount_kobo, body.description.strip(), "completed", "customer", now))
         conn.execute("INSERT INTO idempotency VALUES (?,?,?)", (customer["id"], idempotency_key, transfer_id))
         conn.commit()
@@ -654,12 +800,19 @@ def approve_transfer(approval_id: str, customer: Customer):
             ),
         )
         conn.execute(
-            "INSERT INTO ledger_entries VALUES (?,?,?,?,?)",
-            (str(uuid.uuid4()), txid, source["id"], -transfer["amount_kobo"], now),
+            "INSERT INTO ledger_entries VALUES (?,?,?,?,?,?)",
+            (str(uuid.uuid4()), txid, source["id"], customer["id"], -transfer["amount_kobo"], now),
         )
         conn.execute(
-            "INSERT INTO ledger_entries VALUES (?,?,?,?,?)",
-            (str(uuid.uuid4()), txid, destination["id"], transfer["amount_kobo"], now),
+            "INSERT INTO ledger_entries VALUES (?,?,?,?,?,?)",
+            (
+                str(uuid.uuid4()),
+                txid,
+                destination["id"],
+                destination["customer_id"],
+                transfer["amount_kobo"],
+                now,
+            ),
         )
         entries = conn.execute(
             "SELECT amount_kobo FROM ledger_entries WHERE transaction_id=?",
@@ -789,7 +942,7 @@ def create_agent_grant(body: AgentGrantBody, customer: Customer):
 
 @app.post("/api/v1/agents/authenticate/start")
 def start_agent_authentication(body: AgentAuthStartBody):
-    with db() as conn:
+    with agent_scope(body.agent_id), db() as conn:
         grants = conn.execute(
             """SELECT customer_id FROM agent_grants
                WHERE agent_id=? AND revoked_at IS NULL
@@ -814,7 +967,7 @@ def start_agent_authentication(body: AgentAuthStartBody):
             purpose="nickel-agent-authentication",
             context={"customer_id": customer_id},
         )
-    with db() as conn:
+    with agent_scope(body.agent_id), db() as conn:
         conn.execute(
             "INSERT INTO agent_auth_requests VALUES (?,?,?,?,NULL)",
             (
@@ -831,7 +984,7 @@ def start_agent_authentication(body: AgentAuthStartBody):
 def verify_agent_authentication(body: AgentProofBody):
     proof = AuthenticationProof.model_validate(body.proof)
     now = int(time.time())
-    with db() as conn:
+    with agent_scope(proof.agentId), db() as conn:
         auth_request = conn.execute(
             """SELECT * FROM agent_auth_requests
                WHERE challenge_id=? AND agent_id=? AND expires_at>? AND consumed_at IS NULL""",
@@ -858,7 +1011,7 @@ def verify_agent_authentication(body: AgentProofBody):
     if not result.verified or result.agentId != auth_request["agent_id"]:
         raise HTTPException(401, "Descript could not verify the requested agent identity")
 
-    with db() as conn:
+    with tenant_scope(auth_request["customer_id"]), agent_scope(proof.agentId), db() as conn:
         claimed = conn.execute(
             """UPDATE agent_auth_requests SET consumed_at=?
                WHERE challenge_id=? AND consumed_at IS NULL AND expires_at>?""",
@@ -895,6 +1048,11 @@ def verify_agent_authentication(body: AgentProofBody):
     }
 
 
+@app.get("/api/v1/agent/session")
+def agent_session(agent: Agent):
+    return {"customer_id": agent["customer_id"], "agent_id": agent["agent_id"]}
+
+
 @app.post("/api/v1/agents/accounts/open/start")
 def start_agent_account_open(body: AgentAccountOpenBody):
     with platform_descript_client() as client:
@@ -904,7 +1062,7 @@ def start_agent_account_open(body: AgentAccountOpenBody):
             purpose="nickel-agent-account-opening",
             context={"account_type": "agent-owned"},
         )
-    with db() as conn:
+    with agent_scope(body.agent_id), db() as conn:
         conn.execute(
             "INSERT INTO agent_account_auth_requests VALUES (?,?,?,?,NULL)",
             (
@@ -921,7 +1079,7 @@ def start_agent_account_open(body: AgentAccountOpenBody):
 def verify_agent_account_open(body: AgentProofBody):
     proof = AuthenticationProof.model_validate(body.proof)
     now = int(time.time())
-    with db() as conn:
+    with agent_scope(proof.agentId), db() as conn:
         auth_request = conn.execute(
             """SELECT * FROM agent_account_auth_requests
                WHERE challenge_id=? AND agent_id=? AND expires_at>? AND consumed_at IS NULL""",
@@ -940,7 +1098,7 @@ def verify_agent_account_open(body: AgentProofBody):
     if not result.verified or result.agentId != auth_request["agent_id"]:
         raise HTTPException(401, "Descript could not verify the requested agent identity")
 
-    with db() as conn:
+    with agent_scope(proof.agentId), db() as conn:
         conn.execute("BEGIN IMMEDIATE")
         claimed = conn.execute(
             """UPDATE agent_account_auth_requests SET consumed_at=?
@@ -973,7 +1131,7 @@ def verify_agent_account_open(body: AgentProofBody):
                         ),
                     )
                     break
-                except sqlite3.IntegrityError as exc:
+                except INTEGRITY_ERRORS as exc:
                     if "number" not in str(exc):
                         conn.rollback()
                         raise HTTPException(409, "A Nickel agent account already exists") from None

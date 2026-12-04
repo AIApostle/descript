@@ -1,17 +1,21 @@
 from __future__ import annotations
 
 import logging
+import re
 
 from fastapi import FastAPI, HTTPException
+from fastapi import Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 import httpx
+import psycopg
 
 from .config import Settings
+from .conversations import ConversationStore
 from .descript_auth import DescriptAgentAuthenticator
 from .models import list_available_gemini_models
 from .nickel_client import NickelClient
-from .runtime import AgentRuntime
+from .runtime import AgentRuntime, GeminiModelsUnavailable
 
 
 logger = logging.getLogger(__name__)
@@ -34,6 +38,7 @@ class ChatBody(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     conversation_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,120}$")
     model_id: str = Field(pattern=r"^gemini-[a-zA-Z0-9._-]{1,120}$")
+    fallback_model_ids: list[str] = Field(default_factory=list, max_length=50)
     agent_session: str | None = None
 
 
@@ -144,10 +149,85 @@ def authenticate(body: AuthenticateBody = AuthenticateBody()) -> dict[str, objec
 def chat(body: ChatBody) -> dict[str, object]:
     if not settings.google_api_key:
         raise HTTPException(503, "Configure GOOGLE_API_KEY in Nickie's backend before chatting")
+    tenant_id = _verified_tenant(body.agent_session)
+    if tenant_id and not settings.nickie_database_url:
+        raise HTTPException(503, "Configure NICKIE_DATABASE_URL to use tenant conversation history")
     runtime = AgentRuntime(settings, body.agent_session)
-    result = runtime.respond(
-        body.message,
-        body.conversation_id,
-        body.model_id,
-    )
+    try:
+        result = runtime.respond(
+            body.message,
+            body.conversation_id,
+            body.model_id,
+            body.fallback_model_ids,
+        )
+    except GeminiModelsUnavailable as exc:
+        logger.warning("All Nickie Gemini model attempts failed: %s", exc)
+        raise HTTPException(503, str(exc)) from exc
+    if tenant_id:
+        try:
+            ConversationStore(settings.nickie_database_url).save_turn(
+                tenant_id,
+                body.conversation_id,
+                body.message,
+                str(result["message"]),
+            )
+            result["history_saved"] = True
+        except psycopg.Error as exc:
+            logger.warning("Nickie conversation persistence failed: %s", exc.__class__.__name__)
+            result["history_saved"] = False
+            result["warning"] = "Nickie replied, but could not save this conversation to history."
     return result
+
+
+def _verified_tenant(agent_session: str | None) -> str | None:
+    if not agent_session:
+        return None
+    try:
+        return NickelClient(settings.nickel_api_url, agent_session).get_customer_tenant()
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(401, "Nickel agent session is invalid or expired") from exc
+    except httpx.RequestError as exc:
+        logger.warning("Nickel session verification failed: %s", exc.__class__.__name__)
+        raise HTTPException(502, "Nickel session verification is temporarily unavailable") from exc
+    except RuntimeError as exc:
+        raise HTTPException(502, str(exc)) from exc
+
+
+def _tenant_from_authorization(authorization: str | None) -> str:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Connect a Nickel agent session to view tenant conversations")
+    tenant_id = _verified_tenant(authorization[7:])
+    if not tenant_id:
+        raise HTTPException(401, "Connect a Nickel agent session to view tenant conversations")
+    if not settings.nickie_database_url:
+        raise HTTPException(503, "Configure NICKIE_DATABASE_URL to use tenant conversation history")
+    return tenant_id
+
+
+@app.get("/api/v1/agent/conversations")
+def conversations(authorization: str | None = Header(default=None)) -> dict[str, object]:
+    tenant_id = _tenant_from_authorization(authorization)
+    try:
+        items = ConversationStore(settings.nickie_database_url).list_conversations(tenant_id)
+    except psycopg.Error as exc:
+        logger.warning("Nickie conversation history lookup failed: %s", exc.__class__.__name__)
+        raise HTTPException(503, "Nickie conversation history is temporarily unavailable") from exc
+    return {"conversations": items}
+
+
+@app.get("/api/v1/agent/conversations/{conversation_id}")
+def conversation(
+    conversation_id: str,
+    authorization: str | None = Header(default=None),
+) -> dict[str, object]:
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,120}", conversation_id):
+        raise HTTPException(422, "Invalid conversation ID")
+    tenant_id = _tenant_from_authorization(authorization)
+    try:
+        item = ConversationStore(settings.nickie_database_url).get_conversation(tenant_id, conversation_id)
+    except psycopg.Error as exc:
+        logger.warning("Nickie conversation lookup failed: %s", exc.__class__.__name__)
+        raise HTTPException(503, "Nickie conversation is temporarily unavailable") from exc
+    if item is None:
+        raise HTTPException(404, "Conversation not found")
+    return item

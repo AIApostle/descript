@@ -28,6 +28,13 @@ class NickelClient:
             response.raise_for_status()
             return response.json()
 
+    def get_customer_tenant(self) -> str:
+        session = self.get("/api/v1/agent/session")
+        customer_id = session.get("customer_id") if isinstance(session, dict) else None
+        if not isinstance(customer_id, str) or not customer_id:
+            raise RuntimeError("Nickel returned an invalid agent session")
+        return customer_id
+
     def post(self, path: str, body: dict[str, Any]) -> Any:
         with httpx.Client(timeout=15) as client:
             response = client.post(f"{self.base_url}{path}", json=body, headers=self._headers())

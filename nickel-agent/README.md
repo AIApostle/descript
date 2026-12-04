@@ -33,6 +33,7 @@ Open `http://localhost:5174`.
 Nickie's backend uses `strands-agents[gemini]`. The frontend requests the models available to the configured Google API key from Google's Gemini Models API. It displays Gemini models that support `generateContent`; the selected model ID is sent to Strands for each chat turn. The Google API key stays on the backend and is never sent to the browser.
 
 Set `GEMINI_DEFAULT_MODEL` only if you want to prefer one model that is present in Google's current response. Otherwise, Nickie chooses from the live list. Use the model selector to change models, or refresh it to check Google's current availability.
+If a model request fails before a Nickel tool runs, Nickie tries the configured default and other available Gemini models. It stops retrying after a tool starts so a failed response cannot repeat a banking action.
 
 ## Nickel capabilities
 
@@ -47,6 +48,7 @@ The private key remains in Nickie's local runtime and is never sent to Nickel or
 - `GOOGLE_API_KEY`: Google Gemini API key. `GEMINI_API_KEY` is accepted as an alternative.
 - `GEMINI_DEFAULT_MODEL`: Optional preferred model ID, checked against Google's live model list.
 - `NICKEL_API_URL`: Nickel backend URL.
+- `NICKIE_DATABASE_URL`: Nickie's runtime URL for the shared Postgres database, using the restricted `nickie_runtime` role. Tenant history is only persisted after Nickel verifies the agent session.
 - `NICKEL_AUDIENCE`: Audience configured for Nickel's Descript platform credential.
 - `DESCRIPT_API_KEY`: Descript developer API key or environment credential.
 - `DESCRIPT_AGENT_ID`: Registered immutable Descript Agent ID.
@@ -57,4 +59,6 @@ The private key remains in Nickie's local runtime and is never sent to Nickel or
 
 When auto-registering, Nickie stores its generated key and identity under `.nickel-agent/` with owner-only permissions. Keep that directory on persistent local storage and never publish or send the private key to Nickel or Gemini.
 
-Conversation state is isolated by chat thread and Nickel agent session on the Nickie backend. Browser chat history is stored in the user's browser.
+Nickie and Nickel use separate schemas and restricted runtime roles in the shared Postgres database. Apply `migrations/001_nickie_tenant_schema.sql` followed by `migrations/002_runtime_role_grants.sql` to a development branch before configuring tenant history. Use the pooled connection URL for runtime traffic. Migrations should be applied with a direct connection.
+
+Conversation state is scoped to the customer ID returned by Nickel after validating the agent session. Nickie's RLS policies enforce the same tenant boundary. Unauthenticated guest chat remains isolated to the current browser session.

@@ -23,6 +23,6 @@ Open `http://localhost:5173`. Customers can create an account, inspect balances,
 
 The backend uses this repository's `descript-sdk` package (imported as `descript`) for platform challenge creation and verification. Configure `DESCRIPT_PLATFORM_ID`, `DESCRIPT_PLATFORM_CLIENT_ID`, and `DESCRIPT_PLATFORM_CLIENT_SECRET` on the backend only. Agent private keys remain in the agent runtime and are never requested by Nickel. This is a simulated bank; do not use real financial or personal data.
 
-Copy `backend/.env.example` to `backend/.env` and set the platform credentials before enabling live agent authentication. Set `DESCRIPT_ENVIRONMENT` and `DESCRIPT_API_URL` to match the Descript deployment; use HTTPS for production.
+Copy `backend/.env.example` to `backend/.env` and set the platform credentials before enabling live agent authentication. Set `DESCRIPT_ENVIRONMENT` and `DESCRIPT_API_URL` to match the Descript deployment; use HTTPS for production. For the shared Postgres setup, configure `NICKEL_DATABASE_URL` with the restricted `nickel_runtime` role and apply `backend/migrations/001_nickel_tenant_schema.sql` followed by `002_runtime_role_grants.sql` on a development branch. Use a pooled URL for runtime traffic and a direct URL for migrations.
 
 Nickel is an independent application and must not share ShopDesk's application database or business logic.

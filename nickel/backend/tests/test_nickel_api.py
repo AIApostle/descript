@@ -12,7 +12,55 @@ TEST_DB.unlink(missing_ok=True)
 os.environ["NICKEL_DATABASE_PATH"] = str(TEST_DB)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from nickel.main import app, db, init_db, issue_agent_token
+from nickel.main import PostgresConnection, app, db, init_db, issue_agent_token
+
+
+def test_postgres_connection_restores_local_tenant_context_after_commit():
+    from psycopg.pq import TransactionStatus
+
+    class FakeConnection:
+        def __init__(self):
+            self.info = SimpleNamespace(transaction_status=TransactionStatus.IDLE)
+            self.statements = []
+
+        def execute(self, query, parameters=()):
+            self.statements.append((query, parameters))
+            self.info.transaction_status = TransactionStatus.INTRANS
+            return self
+
+        def cursor(self):
+            return self
+
+        def commit(self):
+            self.info.transaction_status = TransactionStatus.IDLE
+
+        def rollback(self):
+            self.info.transaction_status = TransactionStatus.IDLE
+
+        def close(self):
+            self.commit()
+
+    raw_connection = FakeConnection()
+    connection = PostgresConnection(raw_connection, {"app.current_tenant": "customer-a"})
+    assert raw_connection.statements == [
+        ("SET LOCAL search_path TO nickel", ()),
+        ("SELECT set_config(%s, %s, true)", ("app.current_tenant", "customer-a")),
+    ]
+
+    connection.execute("BEGIN IMMEDIATE")
+    connection.execute("SELECT * FROM accounts WHERE customer_id = ?", ("customer-a",))
+    assert raw_connection.statements[-1] == (
+        "SELECT * FROM accounts WHERE customer_id = %s",
+        ("customer-a",),
+    )
+    connection.commit()
+
+    assert raw_connection.statements[-2:] == [
+        ("SET LOCAL search_path TO nickel", ()),
+        ("SELECT set_config(%s, %s, true)", ("app.current_tenant", "customer-a")),
+    ]
+    connection.close()
+    assert raw_connection.info.transaction_status == TransactionStatus.IDLE
 
 
 def test_registration_accounts_transfer_and_approval():

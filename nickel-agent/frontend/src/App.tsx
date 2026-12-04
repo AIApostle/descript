@@ -39,9 +39,11 @@ type ModelResponse = {
 };
 
 const API = import.meta.env.VITE_NICKEL_AGENT_API ?? "http://localhost:8010";
-const THREADS_KEY = "nickie-conversations";
+const THREADS_KEY = "nickie-conversations:";
 const MODEL_KEY = "nickie-gemini-model";
 const SESSION_KEY = "nickie-nickel-session";
+const TENANT_KEY = "nickie-nickel-customer";
+const GUEST_SCOPE_KEY = "nickie-guest-scope";
 
 function createId() {
   return globalThis.crypto?.randomUUID?.() ?? `thread-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -49,6 +51,19 @@ function createId() {
 
 function createConversation(): Conversation {
   return { id: createId(), title: "New chat", messages: [], updatedAt: Date.now() };
+}
+
+function getGuestScope() {
+  let scope = sessionStorage.getItem(GUEST_SCOPE_KEY);
+  if (!scope) {
+    scope = `guest-${createId()}`;
+    sessionStorage.setItem(GUEST_SCOPE_KEY, scope);
+  }
+  return scope;
+}
+
+function getInitialScope() {
+  return sessionStorage.getItem(TENANT_KEY) || getGuestScope();
 }
 
 function isConversation(value: unknown): value is Conversation {
@@ -85,6 +100,7 @@ export default function App() {
   const [threads, setThreads] = useState<Conversation[]>([]);
   const [activeThreadId, setActiveThreadId] = useState("");
   const [threadsReady, setThreadsReady] = useState(false);
+  const [tenantScope, setTenantScope] = useState(getInitialScope);
   const [storageWarning, setStorageWarning] = useState("");
   const [models, setModels] = useState<ModelOption[]>([]);
   const [selectedModel, setSelectedModel] = useState("");
@@ -98,6 +114,7 @@ export default function App() {
   const [input, setInput] = useState("");
   const [sendingThreadId, setSendingThreadId] = useState("");
   const [chatError, setChatError] = useState("");
+  const [modelNotice, setModelNotice] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -140,9 +157,11 @@ export default function App() {
   }
 
   useEffect(() => {
+    let cancelled = false;
+    setThreadsReady(false);
     let restored: Conversation[] = [];
     try {
-      const saved = localStorage.getItem(THREADS_KEY);
+      const saved = localStorage.getItem(`${THREADS_KEY}${tenantScope}`);
       if (saved) {
         const parsed: unknown = JSON.parse(saved);
         if (Array.isArray(parsed)) restored = parsed.filter(isConversation);
@@ -150,20 +169,85 @@ export default function App() {
     } catch {
       setStorageWarning("Saved chats could not be read. Nickie will start a new conversation.");
     }
-    if (!restored.length) restored = [createConversation()];
-    setThreads(restored);
-    setActiveThreadId(restored[0].id);
-    setThreadsReady(true);
-  }, []);
+    const cached = restored;
+    const applyThreads = (next: Conversation[]) => {
+      if (cancelled) return;
+      const threadsToShow = next.length ? next : [createConversation()];
+      setThreads(threadsToShow);
+      setActiveThreadId(threadsToShow[0].id);
+      setThreadsReady(true);
+    };
+
+    if (!agentSession) {
+      applyThreads(cached);
+    } else {
+      fetch(`${API}/api/v1/agent/conversations`, {
+        headers: { Authorization: `Bearer ${agentSession}` },
+      })
+        .then(async (response) => {
+          const body: unknown = await response.json();
+          if (!response.ok) throw new Error(readableError(body, "Conversation history could not be loaded."));
+          const items = (body as { conversations?: Array<{ id: string; title: string; updated_at: string }> }).conversations;
+          if (!Array.isArray(items)) throw new Error("Nickie returned invalid conversation history.");
+          const fromCache = new Map(cached.map((thread) => [thread.id, thread]));
+          return items.map((item) => ({
+            id: item.id,
+            title: item.title,
+            messages: fromCache.get(item.id)?.messages ?? [],
+            updatedAt: Date.parse(item.updated_at) || Date.now(),
+          }));
+        })
+        .then(applyThreads)
+        .catch((error) => {
+          if (!cancelled) {
+            setStorageWarning(error instanceof Error ? error.message : "Conversation history could not be loaded.");
+            applyThreads(cached);
+          }
+        });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantScope, agentSession]);
 
   useEffect(() => {
     if (!threadsReady) return;
     try {
-      localStorage.setItem(THREADS_KEY, JSON.stringify(threads));
+      localStorage.setItem(`${THREADS_KEY}${tenantScope}`, JSON.stringify(threads));
     } catch {
       setStorageWarning("Nickie could not save this chat in this browser.");
     }
-  }, [threads, threadsReady]);
+  }, [threads, threadsReady, tenantScope]);
+
+  useEffect(() => {
+    if (!agentSession || !activeThreadId || sendingThreadId === activeThreadId) return;
+    let cancelled = false;
+    fetch(`${API}/api/v1/agent/conversations/${encodeURIComponent(activeThreadId)}`, {
+      headers: { Authorization: `Bearer ${agentSession}` },
+    })
+      .then(async (response) => {
+        if (response.status === 404) return null;
+        const body: unknown = await response.json();
+        if (!response.ok) throw new Error(readableError(body, "Conversation could not be loaded."));
+        return body as { messages?: ChatMessage[] };
+      })
+      .then((result) => {
+        if (!cancelled && result && Array.isArray(result.messages)) {
+          setThreads((current) =>
+            current.map((thread) => thread.id === activeThreadId
+              ? { ...thread, messages: result.messages! }
+              : thread),
+          );
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) setStorageWarning(error instanceof Error ? error.message : "Conversation could not be loaded.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [agentSession, activeThreadId, sendingThreadId]);
 
   useEffect(() => {
     void refreshModels();
@@ -236,10 +320,16 @@ export default function App() {
       });
       const body: unknown = await response.json();
       if (!response.ok) throw new Error(readableError(body, "Nickel authentication failed."));
-      const result = body as { sessions?: Array<{ access_token?: string }> };
+      const result = body as { sessions?: Array<{ access_token?: string; customer_id?: string }> };
       const session = result.sessions?.[0]?.access_token;
-      if (!session) throw new Error("Nickel did not issue an agent session.");
+      const customer = result.sessions?.[0]?.customer_id;
+      if (!session || !customer) throw new Error("Nickel did not issue a customer-scoped agent session.");
       sessionStorage.setItem(SESSION_KEY, session);
+      sessionStorage.setItem(TENANT_KEY, customer);
+      setThreads([]);
+      setActiveThreadId("");
+      setThreadsReady(false);
+      setTenantScope(customer);
       setAgentSession(session);
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : "Nickel authentication failed.");
@@ -250,6 +340,11 @@ export default function App() {
 
   function disconnect() {
     sessionStorage.removeItem(SESSION_KEY);
+    sessionStorage.removeItem(TENANT_KEY);
+    setThreads([]);
+    setActiveThreadId("");
+    setThreadsReady(false);
+    setTenantScope(getGuestScope());
     setAgentSession("");
     setAuthError("");
   }
@@ -283,13 +378,20 @@ export default function App() {
         body: JSON.stringify({
           message,
           model_id: selectedModel,
+          fallback_model_ids: models.map((model) => model.id),
           conversation_id: threadId,
           agent_session: agentSession || null,
         }),
       });
       const body: unknown = await response.json();
       if (!response.ok) throw new Error(readableError(body, "Nickie could not complete this request."));
-      const result = body as { message?: string; tool_calls?: ToolActivity[] };
+      const result = body as {
+        message?: string;
+        tool_calls?: ToolActivity[];
+        model_id?: string;
+        model_fallback?: boolean;
+        warning?: string;
+      };
       if (typeof result.message !== "string" || !result.message) {
         throw new Error("Nickie returned an empty response.");
       }
@@ -311,6 +413,11 @@ export default function App() {
             : thread,
         ),
       );
+      if (result.model_id) setSelectedModel(result.model_id);
+      setModelNotice(result.model_fallback && result.model_id
+        ? `Gemini used ${result.model_id} after the selected model failed.`
+        : "");
+      if (result.warning) setStorageWarning(result.warning);
     } catch (error) {
       setChatError(error instanceof Error ? error.message : "Nickie could not complete this request.");
     } finally {
@@ -464,6 +571,12 @@ export default function App() {
             <div className="notice-banner auth-notice" role="status">
               <WarningCircle size={19} />
               <p>{storageWarning}</p>
+            </div>
+          )}
+          {modelNotice && (
+            <div className="notice-banner model-notice" role="status">
+              <Sparkle size={19} />
+              <p>{modelNotice}</p>
             </div>
           )}
 

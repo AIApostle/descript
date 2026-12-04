@@ -25,6 +25,7 @@ class Settings:
     gemini_default_model: str
     descript_private_key_file: str = ".nickel-agent/agent-key.pem"
     descript_identity_file: str = ".nickel-agent/identity.json"
+    nickie_database_url: str = ""
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -42,6 +43,7 @@ class Settings:
             descript_residence=os.getenv("DESCRIPT_RESIDENCE", "nickel-assistant"),
             google_api_key=os.getenv("GOOGLE_API_KEY", "") or os.getenv("GEMINI_API_KEY", ""),
             gemini_default_model=os.getenv("GEMINI_DEFAULT_MODEL", ""),
+            nickie_database_url=os.getenv("NICKIE_DATABASE_URL", ""),
             descript_private_key_file=os.getenv(
                 "DESCRIPT_AGENT_PRIVATE_KEY_FILE",
                 ".nickel-agent/agent-key.pem",
