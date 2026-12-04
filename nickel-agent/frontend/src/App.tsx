@@ -44,7 +44,7 @@ type NickieUser = { id: string; name: string; email: string };
 type NickieAuthResponse = { access_token: string; user: NickieUser };
 
 const API = import.meta.env.VITE_NICKEL_AGENT_API?.trim().replace(/\/+$/, "") ||
-  (import.meta.env.DEV ? "http://localhost:8010" : "");
+  (import.meta.env.DEV ? "http://localhost:8010" : "/nickie-api");
 const THREADS_KEY = "nickie-conversations:";
 const SESSION_KEY = "nickie-nickel-session";
 const TENANT_KEY = "nickie-nickel-customer";
@@ -583,7 +583,7 @@ export default function App() {
     return (
       <main className="account-page">
         <section className="account-card" aria-labelledby="account-title">
-          <a className="brand account-brand" href="/" aria-label="Nickie home">
+          <a className="brand account-brand" href={import.meta.env.BASE_URL} aria-label="Nickie home">
             <span className="brand-mark">N</span>
             <span>nickie</span>
           </a>
@@ -655,7 +655,7 @@ export default function App() {
             </button>
           </p>
           <p className="account-attribution">
-            <img src="/descript-logo.png" alt="" />
+            <img src={`${import.meta.env.BASE_URL}descript-logo.png`} alt="" />
             Agent identity secured by Descript
           </p>
         </section>
@@ -668,7 +668,7 @@ export default function App() {
       {sidebarOpen && <button className="sidebar-backdrop" aria-label="Close conversation menu" onClick={() => setSidebarOpen(false)} />}
       <aside className={`sidebar${sidebarOpen ? " sidebar-open" : ""}`}>
         <div className="sidebar-top">
-          <a className="brand" href="/" aria-label="Nickie home">
+          <a className="brand" href={import.meta.env.BASE_URL} aria-label="Nickie home">
             <span className="brand-mark">N</span>
             <span>nickie</span>
           </a>
@@ -716,7 +716,7 @@ export default function App() {
 
         <div className="sidebar-bottom">
           <div className="sidebar-footer">
-            <img src="/descript-logo.png" alt="" />
+            <img src={`${import.meta.env.BASE_URL}descript-logo.png`} alt="" />
             <span>Identity secured by Descript</span>
           </div>
           <div className="account-footer">

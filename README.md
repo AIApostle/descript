@@ -75,6 +75,18 @@ Each backend has its own `pyproject.toml`, `uv.lock`, configuration, and runtime
 
 Production Nickel and Nickie backends use Neon Postgres with distinct schemas and runtime roles. Nickel retains SQLite as a local fallback. Neon is PostgreSQL, so its schema changes are applied using SQL migrations.
 
+## Vercel multi-service deployment
+
+The repository-root [`vercel.json`](vercel.json) configures the Descript dashboard and API, Nickie's frontend and API, and Nickel's internal API as services in one Vercel project:
+
+- The Descript dashboard handles `/` and other unmatched page paths. The Descript API is public at `/api/*` and `/health`.
+- Nickie's frontend is public at `/nickie`; its API is public at `/nickie-api/*`.
+- Nickel's API is internal-only in this project. Nickie reaches it through the `NICKEL_API_URL` service binding.
+- Nickie and Nickel each use a `DESCRIPT_API_URL` binding to call the Descript API internally. Vercel injects binding values at runtime; do not define those variables manually.
+- The Nickel customer frontend remains a separate Vercel project. The Python SDK is a library, not a deployable HTTP service.
+
+Set each service's database, authentication, and provider secrets in Vercel using that service's `.env.example` as a reference. Do not commit secrets. The frontend services use the public routes above and do not receive private service bindings.
+
 ## Python SDK
 
 The `sdk` package provides synchronous and asynchronous clients for agent runtimes and relying platforms. Install the local package from the repository root with `pip install -e ./sdk`. See [`sdk/README.md`](sdk/README.md) for registration, Inbox, challenge verification, and key-handling examples.

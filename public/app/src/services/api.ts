@@ -2,7 +2,7 @@ import type { AuthResponseDTO } from '../types/auth';
 
 export const RENDER_ORIGIN = 'https://descript-ffch.onrender.com';
 export const RENDER_HEALTH_URL = `${RENDER_ORIGIN}/health`;
-const DEFAULT_PRODUCTION_API_URL = `${RENDER_ORIGIN}/api/v1`;
+const DEFAULT_PRODUCTION_API_URL = '/api/v1';
 
 const resolveApiBaseUrl = (): string => {
   const envUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
