@@ -48,6 +48,7 @@ The deployed Nickie API is [https://descript-1.onrender.com](https://descript-1.
 - Descript identity values from the Configuration section below. Keep the agent private key in Render secrets or on a persistent private disk, never in the frontend.
 
 The frontend already targets this API URL in production. To override it at build time, set `VITE_NICKEL_AGENT_API=https://descript-1.onrender.com` in the Nickie Vercel project's environment variables.
+The standalone `https://usenickie.vercel.app/` deployment serves from `/` and uses the default Vite base path. If deploying Nickie under `/nickie/` in the shared root Vercel project instead, set `VITE_BASE_PATH=/nickie/` for that Vercel project before building.
 
 ## Run locally
 
