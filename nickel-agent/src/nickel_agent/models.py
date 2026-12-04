@@ -10,7 +10,7 @@ GOOGLE_MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 
 def list_available_gemini_models(api_key: str) -> list[dict[str, str]]:
     if not api_key:
-        raise ValueError("Set GOOGLE_API_KEY in Nickie's backend environment")
+        raise ValueError("Set GEMINI_API_KEY in Nickie's backend environment")
 
     models: dict[str, dict[str, str]] = {}
     page_token: str | None = None

@@ -1,7 +1,17 @@
 import httpx
 import pytest
 
+from nickel_agent.config import Settings
 from nickel_agent.models import list_available_gemini_models
+
+
+def test_settings_prefers_gemini_key_and_keeps_google_key_compatibility(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "canonical-test-key")
+    monkeypatch.setenv("GOOGLE_API_KEY", "legacy-test-key")
+    assert Settings.from_env().google_api_key == "canonical-test-key"
+
+    monkeypatch.delenv("GEMINI_API_KEY")
+    assert Settings.from_env().google_api_key == "legacy-test-key"
 
 
 def test_model_discovery_returns_all_available_gemini_generation_models(monkeypatch):
@@ -69,6 +79,6 @@ def test_model_discovery_returns_all_available_gemini_generation_models(monkeypa
     assert requests[1][0]["pageToken"] == "next"
 
 
-def test_model_discovery_requires_a_google_api_key():
-    with pytest.raises(ValueError, match="GOOGLE_API_KEY"):
+def test_model_discovery_requires_a_gemini_api_key():
+    with pytest.raises(ValueError, match="GEMINI_API_KEY"):
         list_available_gemini_models("")

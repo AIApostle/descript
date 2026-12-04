@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import os
 import secrets
 import sqlite3
@@ -24,8 +25,10 @@ import psycopg
 from psycopg.pq import TransactionStatus
 from psycopg.rows import dict_row
 from starlette.concurrency import run_in_threadpool
+from starlette.responses import JSONResponse
 
 
+logger = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 DB_PATH = Path(os.getenv("NICKEL_DATABASE_PATH", ROOT / "nickel.sqlite3"))
@@ -427,8 +430,31 @@ def account_json(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
 
 
 @app.get("/health")
+@app.get("/healthz", include_in_schema=False)
+@app.get("/readyz", include_in_schema=False)
 def health():
-    return {"status": "ok", "service": "nickel"}
+    started_at = time.perf_counter()
+    database = "postgres" if DATABASE_URL else "sqlite"
+    table = "nickel.customers" if DATABASE_URL else "customers"
+    detail = None
+
+    try:
+        with db() as conn:
+            conn.execute(f"SELECT 1 FROM {table} LIMIT 0")
+    except (sqlite3.Error, psycopg.Error) as exc:
+        logger.warning("Nickel readiness check failed: %s", exc.__class__.__name__)
+        detail = f"Database readiness check failed: {exc.__class__.__name__}"
+
+    connected = detail is None
+    payload = {
+        "status": "ok" if connected else "degraded",
+        "service": "nickel",
+        "database": database,
+        "databaseConnected": connected,
+        "latencyMs": round((time.perf_counter() - started_at) * 1000, 2),
+        "detail": detail,
+    }
+    return JSONResponse(status_code=200 if connected else 503, content=payload)
 
 
 @app.post("/api/v1/auth/register", status_code=201)

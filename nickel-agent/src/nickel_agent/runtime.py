@@ -46,7 +46,7 @@ class AgentRuntime:
         on_event: Callable[[dict[str, str]], None] | None = None,
     ) -> dict[str, Any]:
         if not self.settings.google_api_key:
-            raise ValueError("Configure GOOGLE_API_KEY before starting a Gemini conversation")
+            raise ValueError("Configure GEMINI_API_KEY before starting a Gemini conversation")
 
         candidates = self._model_candidates()
         principal = hashlib.sha256((self.agent_session or "public").encode()).hexdigest()[:20]
@@ -110,7 +110,7 @@ class AgentRuntime:
             ) as exc:
                 if isinstance(exc, APIError) and exc.code in (401, 403):
                     raise GeminiModelsUnavailable(
-                        "Google rejected GOOGLE_API_KEY. Check the key and Gemini API access."
+                        "Google rejected GEMINI_API_KEY. Check the key and Gemini API access."
                     ) from exc
                 if invocation_state["tool_call_started"]:
                     raise

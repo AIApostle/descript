@@ -29,11 +29,13 @@ Create a separate **Native Python web service** for Nickie with these settings:
 | Start Command | `uv run uvicorn nickel_agent.main:app --host 0.0.0.0 --port $PORT` |
 | Health Check Path | `/health` |
 
+The readiness endpoint checks access to Nickie's user, conversation, and message tables and returns `503` until its migrations and database grants are available. `/healthz` and `/readyz` are aliases.
+
 `uv.lock` is already in this root, so Render detects and installs `uv`. The SDK source is in the sibling `sdk/` directory. Use Render's native Python runtime because Docker services cannot read files outside their root directory. If using build filters, include both `nickel-agent/**` and `sdk/**` so SDK changes also trigger a deploy. See [Render monorepo support](https://render.com/docs/monorepo-support) and [Render's uv setup](https://render.com/docs/uv-version).
 
 Set these service-specific values in Render's Environment settings:
 
-- `GOOGLE_API_KEY`, `NICKIE_DATABASE_URL`, and `NICKIE_TOKEN_SECRET`.
+- `GEMINI_API_KEY`, `NICKIE_DATABASE_URL`, and `NICKIE_TOKEN_SECRET`.
 - `NICKEL_API_URL` to the public Nickel API URL from its Render service.
 - `NICKIE_CORS_ORIGINS` to the Nickie frontend origin, currently `https://usenickie.vercel.app`.
 - Descript credentials and identity settings from the Configuration section below. Keep the private key in Render's secret environment values, not in the frontend.
@@ -48,7 +50,7 @@ uv sync
 cp .env.example .env
 ```
 
-Set `GOOGLE_API_KEY`, `NICKIE_DATABASE_URL`, `NICKIE_TOKEN_SECRET` (at least 32 random characters), and the Descript settings in `.env`, then run the backend:
+Set `GEMINI_API_KEY`, `NICKIE_DATABASE_URL`, `NICKIE_TOKEN_SECRET` (at least 32 random characters), and the Descript settings in `.env`, then run the backend:
 
 ```bash
 uv run uvicorn nickel_agent.main:app --reload --port 8010
@@ -98,7 +100,7 @@ The private key remains in Nickie's local runtime and is never sent to Nickel or
 
 ## Configuration
 
-- `GOOGLE_API_KEY`: Google Gemini API key. `GEMINI_API_KEY` is accepted as an alternative.
+- `GEMINI_API_KEY`: Google Gemini API key. `GOOGLE_API_KEY` remains a compatibility fallback for older deployments.
 - `GEMINI_DEFAULT_MODEL`: Optional preferred model ID, checked against Google's live model list.
 - `NICKEL_API_URL`: Nickel backend URL.
 - `NICKIE_DATABASE_URL`: Nickie's runtime URL for the shared Postgres database, using the restricted `nickie_runtime` role. User accounts and conversation history are stored in the `nickie` schema.
@@ -115,6 +117,6 @@ The private key remains in Nickie's local runtime and is never sent to Nickel or
 
 When auto-registering, Nickie stores its generated key and identity under `.nickel-agent/` with owner-only permissions. Keep that directory on persistent local storage and never publish or send the private key to Nickel or Gemini.
 
-Nickie and Nickel use separate schemas and restricted runtime roles in the shared Postgres database. Apply `migrations/001_nickie_tenant_schema.sql`, `migrations/002_runtime_role_grants.sql`, and `migrations/003_nickie_accounts.sql` to a development branch. Use the pooled connection URL for runtime traffic and a direct connection for migrations.
+Nickie and Nickel use separate schemas and restricted runtime roles in the shared Postgres database. Apply `migrations/001_nickie_tenant_schema.sql`, `migrations/002_runtime_role_grants.sql`, and `migrations/003_nickie_accounts.sql` in order. Verify them on a development branch before applying them to production. Use the pooled connection URL for runtime traffic and a direct connection for migrations.
 
 Nickie accounts are distinct from Nickel customer accounts. Nickie chat history is scoped to the signed-in Nickie user and protected by RLS; linking Nickel is a separate, explicit agent authorization. Configure the Vercel frontend URL in `NICKIE_CORS_ORIGINS` if it differs from the default.

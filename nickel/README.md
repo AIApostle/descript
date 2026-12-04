@@ -29,6 +29,8 @@ Create a **Native Python web service** for Nickel with these settings:
 | Start Command | `uv run uvicorn nickel.main:app --host 0.0.0.0 --port $PORT` |
 | Health Check Path | `/health` |
 
+The readiness endpoint checks database access to Nickel's customer table and returns `503` until its schema is available. `/healthz` and `/readyz` are aliases.
+
 `backend/uv.lock` is already in this root, so Render detects and installs `uv`. The SDK source is in the sibling `sdk/` directory. Native Render services can read files outside the root directory; Docker services cannot. If using build filters, include both `nickel/backend/**` and `sdk/**` so SDK changes also trigger a deploy. See [Render monorepo support](https://render.com/docs/monorepo-support) and [Render's uv setup](https://render.com/docs/uv-version).
 
 Add these values in the Render service's Environment settings, not in source control:
@@ -82,6 +84,6 @@ Configure `DESCRIPT_PLATFORM_ID`, `DESCRIPT_PLATFORM_CLIENT_ID`, and `DESCRIPT_P
 
 Copy `backend/.env.example` to `backend/.env` for local work. In the Nickel Vercel service, set `NICKEL_DATABASE_URL` to a pooled connection for the restricted `nickel_runtime` role, `NICKEL_TOKEN_SECRET` to a separate random value of at least 32 characters, and the Descript platform credentials. Set `DESCRIPT_ENVIRONMENT` and `NICKEL_DESCRIPT_AUDIENCE` to match the Descript platform registration. `DESCRIPT_API_URL` is supplied by the Vercel service binding. Set `NICKEL_CORS_ORIGINS` if the frontend origin differs from the default `https://usenickel.vercel.app`.
 
-The Nickel schema and tenant policies live in `backend/migrations/`; apply `001_nickel_tenant_schema.sql` and `002_runtime_role_grants.sql` on the Neon branch used by the deployed service. Use a direct URL for migrations and a pooled URL for runtime traffic.
+The Nickel schema and tenant policies live in `backend/migrations/`; apply `001_nickel_tenant_schema.sql` and `002_runtime_role_grants.sql` in order. Verify them on a development branch before applying them to production. Use a direct URL for migrations and a pooled URL for runtime traffic.
 
 Nickel is an independent application and must not share ShopDesk's application database or business logic.

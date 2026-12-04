@@ -43,7 +43,7 @@ class Settings:
             descript_auto_register=os.getenv("DESCRIPT_AUTO_REGISTER", "false").lower() == "true",
             descript_network=os.getenv("DESCRIPT_NETWORK", "atlas"),
             descript_residence=os.getenv("DESCRIPT_RESIDENCE", "nickel-assistant"),
-            google_api_key=os.getenv("GOOGLE_API_KEY", "") or os.getenv("GEMINI_API_KEY", ""),
+            google_api_key=os.getenv("GEMINI_API_KEY", "") or os.getenv("GOOGLE_API_KEY", ""),
             gemini_default_model=os.getenv("GEMINI_DEFAULT_MODEL", ""),
             nickie_database_url=os.getenv("NICKIE_DATABASE_URL", ""),
             nickie_token_secret=os.getenv("NICKIE_TOKEN_SECRET", ""),

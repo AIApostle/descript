@@ -148,3 +148,43 @@ def test_chat_rejects_missing_nickie_account_session(monkeypatch):
         main._nickie_user(None)
 
     assert exc.value.status_code == 401
+
+
+def test_health_endpoints_check_nickie_schema_access(monkeypatch):
+    observed_queries = []
+
+    class FakeConnection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def execute(self, query):
+            observed_queries.append(query)
+
+    monkeypatch.setattr(main, "settings", SimpleNamespace(nickie_database_url="postgresql://test"))
+    monkeypatch.setattr(main.psycopg, "connect", lambda *_args, **_kwargs: FakeConnection())
+
+    client = TestClient(main.app)
+    for path in ("/health", "/healthz", "/readyz"):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert response.json()["service"] == "nickie"
+        assert response.json()["databaseConnected"] is True
+
+    assert observed_queries == [
+        "SELECT 1 FROM nickie.users LIMIT 0",
+        "SELECT 1 FROM nickie.conversations LIMIT 0",
+        "SELECT 1 FROM nickie.messages LIMIT 0",
+    ] * 3
+
+
+def test_health_endpoint_reports_unconfigured_database(monkeypatch):
+    monkeypatch.setattr(main, "settings", SimpleNamespace(nickie_database_url=""))
+
+    response = TestClient(main.app).get("/health")
+
+    assert response.status_code == 503
+    assert response.json()["status"] == "degraded"
+    assert response.json()["detail"] == "NICKIE_DATABASE_URL is not configured"

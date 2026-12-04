@@ -1,4 +1,5 @@
 import os
+import sqlite3
 import sys
 import time
 from datetime import UTC, datetime, timedelta
@@ -14,6 +15,7 @@ os.environ["NICKEL_DATABASE_URL"] = ""
 os.environ.setdefault("NICKEL_TOKEN_SECRET", "test-only-nickel-token-secret-value")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from nickel import main as nickel_main
 from nickel.main import PostgresConnection, app, db, init_db, issue_agent_token
 
 
@@ -420,3 +422,36 @@ def test_descript_agent_can_open_only_one_owned_nickel_account(monkeypatch):
             "SELECT COUNT(*) AS count FROM agent_accounts WHERE agent_id=?",
             (agent_id,),
         ).fetchone()["count"] == 1
+
+
+def test_health_endpoints_report_database_readiness():
+    init_db()
+    client = TestClient(app)
+
+    for path in ("/health", "/healthz", "/readyz"):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert response.json()["service"] == "nickel"
+        assert response.json()["database"] == "sqlite"
+        assert response.json()["databaseConnected"] is True
+
+
+def test_health_endpoint_reports_database_failure_without_exposing_error(monkeypatch):
+    class FailedConnection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def execute(self, _query):
+            raise sqlite3.OperationalError("private connection detail")
+
+    monkeypatch.setattr(nickel_main, "db", FailedConnection)
+
+    response = TestClient(app).get("/health")
+
+    assert response.status_code == 503
+    assert response.json()["status"] == "degraded"
+    assert response.json()["databaseConnected"] is False
+    assert "private connection detail" not in response.text

@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import re
+import time
 from collections.abc import AsyncIterator
 
 from fastapi import FastAPI, HTTPException
@@ -12,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 import httpx
 import psycopg
-from starlette.responses import StreamingResponse
+from starlette.responses import JSONResponse, StreamingResponse
 
 from .config import Settings
 from .conversations import ConversationStore
@@ -61,8 +62,34 @@ class LoginBody(BaseModel):
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok", "service": "nickel-agent"}
+@app.get("/healthz", include_in_schema=False)
+@app.get("/readyz", include_in_schema=False)
+def health() -> JSONResponse:
+    started_at = time.perf_counter()
+    detail = None
+
+    if not settings.nickie_database_url:
+        detail = "NICKIE_DATABASE_URL is not configured"
+    else:
+        try:
+            with psycopg.connect(settings.nickie_database_url, connect_timeout=3) as connection:
+                connection.execute("SELECT 1 FROM nickie.users LIMIT 0")
+                connection.execute("SELECT 1 FROM nickie.conversations LIMIT 0")
+                connection.execute("SELECT 1 FROM nickie.messages LIMIT 0")
+        except psycopg.Error as exc:
+            logger.warning("Nickie readiness check failed: %s", exc.__class__.__name__)
+            detail = f"Database readiness check failed: {exc.__class__.__name__}"
+
+    connected = detail is None
+    payload = {
+        "status": "ok" if connected else "degraded",
+        "service": "nickie",
+        "database": "postgres",
+        "databaseConnected": connected,
+        "latencyMs": round((time.perf_counter() - started_at) * 1000, 2),
+        "detail": detail,
+    }
+    return JSONResponse(status_code=200 if connected else 503, content=payload)
 
 
 @app.post("/api/v1/auth/register", status_code=201)
@@ -180,7 +207,7 @@ def chat(
     authorization: str | None = Header(default=None),
 ) -> StreamingResponse:
     if not settings.google_api_key:
-        raise HTTPException(503, "Configure GOOGLE_API_KEY in Nickie's backend before chatting")
+        raise HTTPException(503, "Configure GEMINI_API_KEY in Nickie's backend before chatting")
     user = _nickie_user(authorization)
     if body.agent_session:
         _verified_tenant(body.agent_session)
