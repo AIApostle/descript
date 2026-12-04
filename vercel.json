@@ -73,12 +73,34 @@
       "root": "nickel/backend",
       "framework": "fastapi",
       "entrypoint": "nickel.main:app",
+      "routes": [
+        {
+          "src": "^/nickel-api/(.*)$",
+          "transforms": [
+            {
+              "type": "request.path",
+              "op": "set",
+              "args": "/$1"
+            }
+          ]
+        }
+      ],
       "bindings": [
         {
           "type": "service",
           "service": "backend",
           "format": "url",
           "env": "DESCRIPT_API_URL"
+        }
+      ]
+    },
+    "nickel-frontend": {
+      "root": "nickel/frontend",
+      "framework": "vite",
+      "rewrites": [
+        {
+          "source": "/(.*)",
+          "destination": "/index.html"
         }
       ]
     },
@@ -94,6 +116,30 @@
     }
   },
   "rewrites": [
+    {
+      "source": "/nickel-api/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "usenickel.vercel.app"
+        }
+      ],
+      "destination": {
+        "service": "nickel"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "usenickel.vercel.app"
+        }
+      ],
+      "destination": {
+        "service": "nickel-frontend"
+      }
+    },
     {
       "source": "/nickie-api/(.*)",
       "destination": {

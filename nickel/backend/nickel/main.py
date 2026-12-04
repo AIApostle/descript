@@ -236,7 +236,15 @@ def init_db() -> None:
 
 
 app = FastAPI(title="Nickel API", version="0.1.0", description="Simulated banking with a double-entry ledger")
-app.add_middleware(CORSMiddleware, allow_origins=os.getenv("NICKEL_CORS_ORIGINS", "http://localhost:5173").split(","), allow_methods=["*"], allow_headers=["*"])
+cors_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "NICKEL_CORS_ORIGINS",
+        "http://localhost:5173,https://usenickel.vercel.app",
+    ).split(",")
+    if origin.strip()
+]
+app.add_middleware(CORSMiddleware, allow_origins=cors_origins, allow_methods=["*"], allow_headers=["*"])
 
 
 @app.on_event("startup")

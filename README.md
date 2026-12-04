@@ -69,7 +69,7 @@ Each backend has its own `pyproject.toml`, `uv.lock`, configuration, and runtime
 ### Test the banking applications
 
 - [Nickie frontend](https://usenickie.vercel.app/)
-- Nickel frontend: run `pnpm install && pnpm dev` from `nickel/frontend`, then open [http://localhost:5173](http://localhost:5173). A public Nickel Vercel deployment is not configured in this repository yet.
+- [Nickel frontend](https://usenickel.vercel.app/)
 - [Descript API documentation](https://descript-ffch.onrender.com/docs)
 - See [TESTING.md](TESTING.md) for the local Descript signed-challenge demo, customer-grant checks, and automated test commands.
 
@@ -77,13 +77,14 @@ Production Nickel and Nickie backends use Neon Postgres with distinct schemas an
 
 ## Vercel multi-service deployment
 
-The repository-root [`vercel.json`](vercel.json) configures the Descript dashboard and API, Nickie's frontend and API, and Nickel's internal API as services in one Vercel project:
+The repository-root [`vercel.json`](vercel.json) configures the Descript dashboard and API, Nickie's frontend and API, and Nickel's frontend and API as services in one Vercel project:
 
 - The Descript dashboard handles `/` and other unmatched page paths. The Descript API is public at `/api/*` and `/health`.
 - Nickie's frontend is public at `/nickie`; its API is public at `/nickie-api/*`.
-- Nickel's API is internal-only in this project. Nickie reaches it through the `NICKEL_API_URL` service binding.
+- Nickel's frontend is served at `https://usenickel.vercel.app/`; its API is public at `/nickel-api/*` on that host. Attach the custom domain to this shared Vercel project.
+- Nickie's backend reaches Nickel through the `NICKEL_API_URL` service binding.
 - Nickie and Nickel each use a `DESCRIPT_API_URL` binding to call the Descript API internally. Vercel injects binding values at runtime; do not define those variables manually.
-- The Nickel customer frontend remains a separate Vercel project. The Python SDK is a library, not a deployable HTTP service.
+- The Python SDK is a library, not a deployable HTTP service.
 
 Set each service's database, authentication, and provider secrets in Vercel using that service's `.env.example` as a reference. Do not commit secrets. The frontend services use the public routes above and do not receive private service bindings.
 

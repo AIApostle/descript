@@ -11,7 +11,7 @@ Nickel is an independent simulated banking application defined in [PRD.md](./PRD
 
 ## App links
 
-- Nickel customer app: run locally at [http://localhost:5173](http://localhost:5173). No Nickel Vercel deployment URL is configured in this repository yet.
+- Nickel customer app: [https://usenickel.vercel.app/](https://usenickel.vercel.app/)
 - Nickie financial agent: [https://usenickie.vercel.app/](https://usenickie.vercel.app/)
 - Descript API and SDK docs: [https://descript-ffch.onrender.com/docs](https://descript-ffch.onrender.com/docs)
 
@@ -74,19 +74,14 @@ Open `http://localhost:5173`. Customers can create an account, inspect balances,
 
 ## Deploy the frontend to Vercel
 
-Create a separate Vercel project for this repository and set its **Root Directory** to `nickel/frontend`. Vercel will detect Vite from `package.json`.
+The repository-root `vercel.json` builds Nickel's frontend and FastAPI backend as separate Vercel services. It routes `https://usenickel.vercel.app/` to the frontend and `/nickel-api/*` on that host to Nickel's backend, without colliding with Descript's `/api/*` routes. Attach `usenickel.vercel.app` to the shared repository Vercel project; if it is attached to a standalone frontend project, move the domain to the shared project.
 
-| Vercel setting | Value |
-| --- | --- |
-| Build Command | `pnpm build` |
-| Output Directory | `dist` |
-| Environment Variable | `VITE_NICKEL_API_URL` set to the deployed Nickel API URL |
-
-After the first successful deployment, add its public URL to this section and set that same origin in the Nickel API's `NICKEL_CORS_ORIGINS`. The frontend never contains backend secrets.
+The frontend defaults to the same-origin `/nickel-api` path in production and to `http://localhost:8001` in development. Set `VITE_NICKEL_API_URL` only when intentionally using a different API host. The frontend never contains backend secrets.
 
 Configure `DESCRIPT_PLATFORM_ID`, `DESCRIPT_PLATFORM_CLIENT_ID`, and `DESCRIPT_PLATFORM_CLIENT_SECRET` on the backend only. Agent private keys remain in the agent runtime and are never requested by Nickel. This is a simulated bank; do not use real financial or personal data.
 
-Copy `backend/.env.example` to `backend/.env` and set the platform credentials before enabling live agent authentication. Set `DESCRIPT_ENVIRONMENT` and `DESCRIPT_API_URL` to match the Descript deployment; use HTTPS for production. For the shared Postgres setup, configure `NICKEL_DATABASE_URL` with the restricted `nickel_runtime` role and apply `backend/migrations/001_nickel_tenant_schema.sql` followed by `002_runtime_role_grants.sql` on a development branch. Use a pooled URL for runtime traffic and a direct URL for migrations.
-Set `NICKEL_TOKEN_SECRET` to a separate random value of at least 32 characters; the API refuses to issue or accept sessions without it. Set `NICKEL_CORS_ORIGINS` to the actual hosted Nickel frontend origin.
+Copy `backend/.env.example` to `backend/.env` for local work. In the Nickel Vercel service, set `NICKEL_DATABASE_URL` to a pooled connection for the restricted `nickel_runtime` role, `NICKEL_TOKEN_SECRET` to a separate random value of at least 32 characters, and the Descript platform credentials. Set `DESCRIPT_ENVIRONMENT` and `NICKEL_DESCRIPT_AUDIENCE` to match the Descript platform registration. `DESCRIPT_API_URL` is supplied by the Vercel service binding. Set `NICKEL_CORS_ORIGINS` if the frontend origin differs from the default `https://usenickel.vercel.app`.
+
+The Nickel schema and tenant policies live in `backend/migrations/`; apply `001_nickel_tenant_schema.sql` and `002_runtime_role_grants.sql` on the Neon branch used by the deployed service. Use a direct URL for migrations and a pooled URL for runtime traffic.
 
 Nickel is an independent application and must not share ShopDesk's application database or business logic.

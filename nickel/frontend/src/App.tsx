@@ -81,7 +81,7 @@ type Notice = {
 };
 
 const API = import.meta.env.VITE_NICKEL_API_URL?.trim().replace(/\/+$/, "") ||
-  (import.meta.env.DEV ? "http://localhost:8001" : "");
+  (import.meta.env.DEV ? "http://localhost:8001" : "/nickel-api");
 const SESSION_KEY = "nickel-session";
 
 const agentScopes = [
@@ -375,7 +375,7 @@ function App() {
             </div>
             {!API && (
               <p className="notice error" role="alert">
-                Nickel API URL is not set. Configure VITE_NICKEL_API_URL in Vercel before deploying.
+                Nickel API URL is not configured.
               </p>
             )}
             {authNotice && <p className={`notice${authNotice.error ? " error" : ""}`} role="alert">{authNotice.text}</p>}
