@@ -88,9 +88,14 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
       setCallbackUrl('');
       setDescription('');
       setAudiences('');
-      onRegisterOpenChange(false);
-      await onRefresh();
-      showToast('App registered. Copy its secret now.', 'success');
+      try {
+        await onRefresh();
+      } catch (err) {
+        showToast(
+          `App registered, but the App list could not be updated. ${err instanceof Error ? err.message : 'Try reopening Apps.'}`,
+          'error'
+        );
+      }
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : 'Unable to register this App.');
     } finally {
@@ -102,6 +107,16 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
     setSelectedScopes((current) =>
       current.includes(scope) ? current.filter((item) => item !== scope) : [...current, scope]
     );
+  };
+
+  const closeRegistration = () => {
+    setOneTimeSecret(null);
+    setCreateError('');
+    onRegisterOpenChange(false);
+  };
+
+  const handleRegistrationClose = () => {
+    if (!oneTimeSecret) closeRegistration();
   };
 
   const handleRotate = async (platform: Platform, scopes?: string[]) => {
@@ -229,53 +244,6 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
       </div>}
 
       <div className="p-6 space-y-4">
-        {oneTimeSecret && (
-          <div
-            role="status"
-            className="rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50 dark:bg-amber-950/40 p-4 space-y-2.5"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-2.5">
-                <ShieldAlert className="h-4 w-4 text-amber-700 dark:text-amber-300 mt-0.5 shrink-0" />
-                <div>
-                  <p className="text-sm font-semibold text-amber-950 dark:text-amber-100">
-                    New app credentials for {oneTimeSecret.platformName}
-                  </p>
-                  <p className="text-xs text-amber-800 dark:text-amber-200/90 mt-0.5">
-                    Save the App ID, Client ID, and Client Secret in your backend. The secret cannot be retrieved later.
-                  </p>
-                </div>
-              </div>
-              <Button variant="ghost" size="sm" onClick={() => setOneTimeSecret(null)}>
-                Dismiss
-              </Button>
-            </div>
-            <div className="space-y-2 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 dark:border-amber-800 bg-white dark:bg-base-950 px-3 py-2">
-                <span className="font-mono text-base-900 dark:text-base-100">App ID: {oneTimeSecret.platformId}</span>
-                <CopyButton text={oneTimeSecret.platformId} label="Copy App ID" />
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 dark:border-amber-800 bg-white dark:bg-base-950 px-3 py-2">
-                <span className="font-mono text-base-900 dark:text-base-100">
-                  Client ID: {oneTimeSecret.credential.clientId}
-                </span>
-                <CopyButton text={oneTimeSecret.credential.clientId} label="Copy Client ID" />
-              </div>
-              {oneTimeSecret.credential.clientSecret && (
-                <div className="rounded-lg border border-amber-200 dark:border-amber-800 bg-white dark:bg-base-950 px-3 py-2">
-                  <SecretRevealRow
-                    value={oneTimeSecret.credential.clientSecret}
-                    maskedValue={maskSecretValue(oneTimeSecret.credential.clientSecret, 12, 4)}
-                    copyLabel="Copy Secret"
-                    copiedMessage="App client secret copied"
-                    codeClassName="bg-transparent dark:bg-transparent px-0 py-0 text-xs"
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
         {error && (
           <div role="alert" className="rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0" />
@@ -512,64 +480,105 @@ export const PlatformCredentialsSection: React.FC<PlatformCredentialsSectionProp
 
       <Modal
         isOpen={registerOpen}
-        onClose={() => onRegisterOpenChange(false)}
-        title="Register an App"
+        onClose={handleRegistrationClose}
+        title={oneTimeSecret ? 'Save your App credentials' : 'Register an App'}
         size="lg"
         footer={
-          <>
-            <Button variant="outline" onClick={() => onRegisterOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              form="credential-app-registration"
-              loading={creating}
-              disabled={!platformName.trim() || !slug.trim() || selectedScopes.length === 0}
-              icon={<Plus className="h-4 w-4" />}
-            >
-              Register App
-            </Button>
-          </>
+          oneTimeSecret ? (
+            <Button onClick={closeRegistration}>Done</Button>
+          ) : (
+            <>
+              <Button variant="outline" onClick={closeRegistration}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                form="credential-app-registration"
+                loading={creating}
+                disabled={!platformName.trim() || !slug.trim() || selectedScopes.length === 0}
+                icon={<Plus className="h-4 w-4" />}
+              >
+                Register App
+              </Button>
+            </>
+          )
         }
       >
-        <form id="credential-app-registration" onSubmit={(event) => void handleCreate(event)} className="space-y-4">
-          <TextField label="App name" value={platformName} onChange={(event) => setPlatformName(event.target.value)} placeholder="Northstar Banking" required />
-          <TextField label="Unique slug" value={slug} onChange={(event) => setSlug(event.target.value)} placeholder="northstar-banking" required />
-          <TextField label="Domain (optional)" value={domain} onChange={(event) => setDomain(event.target.value)} placeholder="bank.example.com" />
-          <TextField label="Callback URL (optional)" value={callbackUrl} onChange={(event) => setCallbackUrl(event.target.value)} placeholder="https://bank.example.com/descript/events" hint="Descript posts signed authentication request and verification events here. HTTPS is required outside local development." />
-          <TextField
-            label="Allowed audiences (optional)"
-            value={audiences}
-            onChange={(event) => setAudiences(event.target.value)}
-            placeholder="northstar, bank.example.com"
-            hint="Comma-separated. When blank, the app slug and domain are accepted."
-          />
-          <TextField label="Description (optional)" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Production relying service" />
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium text-base-700 dark:text-base-200">App permissions</legend>
-            {['challenges:create', 'challenges:verify'].map((scope) => (
-              <label key={scope} className="flex items-start gap-3 rounded-lg border border-base-200 dark:border-base-700 px-3 py-2.5 text-xs text-base-700 dark:text-base-200 cursor-pointer">
-                <input type="checkbox" checked={selectedScopes.includes(scope)} onChange={() => toggleScope(scope)} className="mt-0.5 accent-descript-600" />
-                <span>
-                  <span className="block font-mono font-medium">{scope}</span>
-                  <span className="mt-0.5 block text-base-500 dark:text-base-400">
-                    {scope === 'challenges:create'
-                      ? 'Create authentication requests for agents.'
-                      : 'Verify signed agent authentication proofs.'}
-                  </span>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-          <p className="text-xs text-base-500 dark:text-base-400">
-            The client secret appears once after registration. Save it in your server-side secret manager.
-          </p>
-          {createError && (
-            <div role="alert" className="rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-xs text-red-700 dark:text-red-300">
-              {createError}
+        {oneTimeSecret ? (
+          <div className="space-y-4">
+            <div role="status" className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-700/70 dark:bg-amber-950/40">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
+              <div>
+                <p className="text-sm font-semibold text-amber-950 dark:text-amber-100">
+                  App registered: {oneTimeSecret.platformName}
+                </p>
+                <p className="mt-0.5 text-xs text-amber-800 dark:text-amber-200/90">
+                  Save the App ID, Client ID, and Client Secret in your backend. The secret cannot be retrieved later.
+                </p>
+              </div>
             </div>
-          )}
-        </form>
+            <div className="space-y-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-base-200 bg-white px-3 py-2 dark:border-base-800 dark:bg-base-950">
+                <span className="font-mono text-base-900 dark:text-base-100">App ID: {oneTimeSecret.platformId}</span>
+                <CopyButton text={oneTimeSecret.platformId} label="Copy App ID" />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-base-200 bg-white px-3 py-2 dark:border-base-800 dark:bg-base-950">
+                <span className="font-mono text-base-900 dark:text-base-100">Client ID: {oneTimeSecret.credential.clientId}</span>
+                <CopyButton text={oneTimeSecret.credential.clientId} label="Copy Client ID" />
+              </div>
+              {oneTimeSecret.credential.clientSecret && (
+                <div className="rounded-lg border border-base-200 bg-white px-3 py-2 dark:border-base-800 dark:bg-base-950">
+                  <SecretRevealRow
+                    value={oneTimeSecret.credential.clientSecret}
+                    maskedValue={maskSecretValue(oneTimeSecret.credential.clientSecret, 12, 4)}
+                    copyLabel="Copy Secret"
+                    copiedMessage="App client secret copied"
+                    codeClassName="bg-transparent dark:bg-transparent px-0 py-0 text-xs"
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          <form id="credential-app-registration" onSubmit={(event) => void handleCreate(event)} className="space-y-4">
+            <TextField label="App name" value={platformName} onChange={(event) => setPlatformName(event.target.value)} placeholder="Northstar Banking" required />
+            <TextField label="Unique slug" value={slug} onChange={(event) => setSlug(event.target.value)} placeholder="northstar-banking" required />
+            <TextField label="Domain (optional)" value={domain} onChange={(event) => setDomain(event.target.value)} placeholder="bank.example.com" />
+            <TextField label="Callback URL (optional)" value={callbackUrl} onChange={(event) => setCallbackUrl(event.target.value)} placeholder="https://bank.example.com/descript/events" hint="Descript posts signed authentication request and verification events here. HTTPS is required outside local development." />
+            <TextField
+              label="Allowed audiences (optional)"
+              value={audiences}
+              onChange={(event) => setAudiences(event.target.value)}
+              placeholder="northstar, bank.example.com"
+              hint="Comma-separated. When blank, the app slug and domain are accepted."
+            />
+            <TextField label="Description (optional)" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Production relying service" />
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium text-base-700 dark:text-base-200">App permissions</legend>
+              {['challenges:create', 'challenges:verify'].map((scope) => (
+                <label key={scope} className="flex items-start gap-3 rounded-lg border border-base-200 dark:border-base-700 px-3 py-2.5 text-xs text-base-700 dark:text-base-200 cursor-pointer">
+                  <input type="checkbox" checked={selectedScopes.includes(scope)} onChange={() => toggleScope(scope)} className="mt-0.5 accent-descript-600" />
+                  <span>
+                    <span className="block font-mono font-medium">{scope}</span>
+                    <span className="mt-0.5 block text-base-500 dark:text-base-400">
+                      {scope === 'challenges:create'
+                        ? 'Create authentication requests for agents.'
+                        : 'Verify signed agent authentication proofs.'}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+            <p className="text-xs text-base-500 dark:text-base-400">
+              The client secret appears once after registration. Save it in your server-side secret manager.
+            </p>
+            {createError && (
+              <div role="alert" className="rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-xs text-red-700 dark:text-red-300">
+                {createError}
+              </div>
+            )}
+          </form>
+        )}
       </Modal>
 
       <Modal
