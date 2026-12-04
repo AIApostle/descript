@@ -13,6 +13,8 @@ Nickel is an independent simulated banking application defined in [PRD.md](./PRD
 
 - Nickel customer app: [https://usenickel.vercel.app/](https://usenickel.vercel.app/)
 - Nickie financial agent: [https://usenickie.vercel.app/](https://usenickie.vercel.app/)
+- Nickel API: [https://descriptnickel.onrender.com](https://descriptnickel.onrender.com) (`/health`)
+- Nickie API: [https://descript-1.onrender.com](https://descript-1.onrender.com) (`/health`)
 - Descript API and SDK docs: [https://descript-ffch.onrender.com/docs](https://descript-ffch.onrender.com/docs)
 
 Nickel and Nickie use Neon Postgres with separate schemas and runtime roles. Neon is a PostgreSQL database, so its schema is managed with SQL migrations.
@@ -33,14 +35,16 @@ The readiness endpoint checks database access to Nickel's customer table and ret
 
 `backend/uv.lock` is already in this root, so Render detects and installs `uv`. The SDK source is in the sibling `sdk/` directory. Native Render services can read files outside the root directory; Docker services cannot. If using build filters, include both `nickel/backend/**` and `sdk/**` so SDK changes also trigger a deploy. See [Render monorepo support](https://render.com/docs/monorepo-support) and [Render's uv setup](https://render.com/docs/uv-version).
 
-Add these values in the Render service's Environment settings, not in source control:
+The deployed Nickel API is [https://descriptnickel.onrender.com](https://descriptnickel.onrender.com). Set the Render service's environment values there, not in source control:
 
-- `NICKEL_DATABASE_URL` and `NICKEL_TOKEN_SECRET`.
-- `DESCRIPT_PLATFORM_ID`, `DESCRIPT_PLATFORM_CLIENT_ID`, `DESCRIPT_PLATFORM_CLIENT_SECRET`, and `DESCRIPT_ENVIRONMENT`.
-- `NICKEL_CORS_ORIGINS` set to the deployed Nickel frontend origin.
-- `NICKEL_DESCRIPT_AUDIENCE` set to the same audience Nickie uses as `NICKEL_AUDIENCE`.
+- `NICKEL_DATABASE_URL`: Neon pooled URL for the restricted Nickel runtime role.
+- `NICKEL_TOKEN_SECRET`: a randomly generated secret with at least 32 characters.
+- `DESCRIPT_PLATFORM_ID`, `DESCRIPT_PLATFORM_CLIENT_ID`, and `DESCRIPT_PLATFORM_CLIENT_SECRET`: Nickel's relying-platform credentials from Descript.
+- `DESCRIPT_ENVIRONMENT=production` and `DESCRIPT_API_URL=https://descript-ffch.onrender.com`.
+- `NICKEL_DESCRIPT_AUDIENCE`: the audience registered for Nickel; set the same value as Nickie's `NICKEL_AUDIENCE`.
+- `NICKEL_CORS_ORIGINS=https://usenickel.vercel.app`.
 
-After deployment, set `VITE_NICKEL_API_URL` in the Nickel frontend to the public URL of this service.
+The frontend already targets this API URL in production. To override it at build time, set `VITE_NICKEL_API_URL=https://descriptnickel.onrender.com` in the Nickel Vercel project's environment variables.
 
 ## Descript SDK integration (Nickel backend)
 
@@ -76,13 +80,13 @@ Open `http://localhost:5173`. Customers can create an account, inspect balances,
 
 ## Deploy the frontend to Vercel
 
-The repository-root `vercel.json` builds Nickel's frontend and FastAPI backend as separate Vercel services. It routes `https://usenickel.vercel.app/` to the frontend and `/nickel-api/*` on that host to Nickel's backend, without colliding with Descript's `/api/*` routes. Attach `usenickel.vercel.app` to the shared repository Vercel project; if it is attached to a standalone frontend project, move the domain to the shared project.
+The customer frontend is served at `https://usenickel.vercel.app/`; its production API is the Render service at `https://descriptnickel.onrender.com`. The repository-root `vercel.json` also defines a Vercel-hosted backend route at `/nickel-api/*` as an alternative deployment. The frontend defaults to the Render API; set `VITE_NICKEL_API_URL` in the Vercel project only when overriding that URL.
 
-The frontend defaults to the same-origin `/nickel-api` path in production and to `http://localhost:8001` in development. Set `VITE_NICKEL_API_URL` only when intentionally using a different API host. The frontend never contains backend secrets.
+The frontend defaults to `https://descriptnickel.onrender.com` in production and to `http://localhost:8001` in development. Its API URL is public configuration, not a secret; do not put backend credentials in frontend environment variables.
 
 Configure `DESCRIPT_PLATFORM_ID`, `DESCRIPT_PLATFORM_CLIENT_ID`, and `DESCRIPT_PLATFORM_CLIENT_SECRET` on the backend only. Agent private keys remain in the agent runtime and are never requested by Nickel. This is a simulated bank; do not use real financial or personal data.
 
-Copy `backend/.env.example` to `backend/.env` for local work. In the Nickel Vercel service, set `NICKEL_DATABASE_URL` to a pooled connection for the restricted `nickel_runtime` role, `NICKEL_TOKEN_SECRET` to a separate random value of at least 32 characters, and the Descript platform credentials. Set `DESCRIPT_ENVIRONMENT` and `NICKEL_DESCRIPT_AUDIENCE` to match the Descript platform registration. `DESCRIPT_API_URL` is supplied by the Vercel service binding. Set `NICKEL_CORS_ORIGINS` if the frontend origin differs from the default `https://usenickel.vercel.app`.
+Copy `backend/.env.example` to `backend/.env` for local work. On Render, set the backend values listed above in the Nickel service's Environment settings. In the separate Nickie Render service, set `NICKEL_API_URL=https://descriptnickel.onrender.com` and make `NICKEL_AUDIENCE` exactly equal to Nickel's `NICKEL_DESCRIPT_AUDIENCE`. Configure `NICKEL_CORS_ORIGINS` with the actual frontend origin if it differs from `https://usenickel.vercel.app`.
 
 The Nickel schema and tenant policies live in `backend/migrations/`; apply `001_nickel_tenant_schema.sql` and `002_runtime_role_grants.sql` in order. Verify them on a development branch before applying them to production. Use a direct URL for migrations and a pooled URL for runtime traffic.
 

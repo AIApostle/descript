@@ -81,7 +81,7 @@ type Notice = {
 };
 
 const API = import.meta.env.VITE_NICKEL_API_URL?.trim().replace(/\/+$/, "") ||
-  (import.meta.env.DEV ? "http://localhost:8001" : "/nickel-api");
+  (import.meta.env.DEV ? "http://localhost:8001" : "https://descriptnickel.onrender.com");
 const SESSION_KEY = "nickel-session";
 
 const agentScopes = [

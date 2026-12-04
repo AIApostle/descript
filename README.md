@@ -70,6 +70,8 @@ Each backend has its own `pyproject.toml`, `uv.lock`, configuration, and runtime
 
 - [Nickie frontend](https://usenickie.vercel.app/)
 - [Nickel frontend](https://usenickel.vercel.app/)
+- [Nickie API](https://descript-1.onrender.com/health)
+- [Nickel API](https://descriptnickel.onrender.com/health)
 - [Descript API documentation](https://descript-ffch.onrender.com/docs)
 - See [TESTING.md](TESTING.md) for the local Descript signed-challenge demo, customer-grant checks, and automated test commands.
 
@@ -82,8 +84,8 @@ The repository-root [`vercel.json`](vercel.json) configures the Descript dashboa
 - The Descript dashboard handles `/` and other unmatched page paths. The Descript API is public at `/api/*` and `/health`.
 - Nickie's frontend is public at `/nickie`; its API is public at `/nickie-api/*`.
 - Nickel's frontend is served at `https://usenickel.vercel.app/`; its API is public at `/nickel-api/*` on that host. Attach the custom domain to this shared Vercel project.
-- Nickie's backend reaches Nickel through the `NICKEL_API_URL` service binding.
-- Nickie and Nickel each use a `DESCRIPT_API_URL` binding to call the Descript API internally. Vercel injects binding values at runtime; do not define those variables manually.
+- The deployed Nickel and Nickie frontends use their public Render APIs by default: `https://descriptnickel.onrender.com` and `https://descript-1.onrender.com`.
+- The alternate Vercel-hosted backend services use service bindings for Nickel and Descript. Vercel injects those binding values at runtime; do not define them manually when using those services.
 - The Python SDK is a library, not a deployable HTTP service.
 
 Set each service's database, authentication, and provider secrets in Vercel using that service's `.env.example` as a reference. Do not commit secrets. The frontend services use the public routes above and do not receive private service bindings.

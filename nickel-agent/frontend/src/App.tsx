@@ -44,7 +44,7 @@ type NickieUser = { id: string; name: string; email: string };
 type NickieAuthResponse = { access_token: string; user: NickieUser };
 
 const API = import.meta.env.VITE_NICKEL_AGENT_API?.trim().replace(/\/+$/, "") ||
-  (import.meta.env.DEV ? "http://localhost:8010" : "/nickie-api");
+  (import.meta.env.DEV ? "http://localhost:8010" : "https://descript-1.onrender.com");
 const THREADS_KEY = "nickie-conversations:";
 const SESSION_KEY = "nickie-nickel-session";
 const TENANT_KEY = "nickie-nickel-customer";

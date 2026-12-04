@@ -8,6 +8,8 @@ Nickie's Descript identity is distinct from a human customer's identity. A user 
 
 - Nickie financial agent: [https://usenickie.vercel.app/](https://usenickie.vercel.app/)
 - Nickel customer app: [https://usenickel.vercel.app/](https://usenickel.vercel.app/)
+- Nickie API: [https://descript-1.onrender.com](https://descript-1.onrender.com) (`/health`)
+- Nickel API: [https://descriptnickel.onrender.com](https://descriptnickel.onrender.com) (`/health`)
 - Descript API and SDK docs: [https://descript-ffch.onrender.com/docs](https://descript-ffch.onrender.com/docs)
 - For the end-to-end Descript signed-challenge and Nickel access walkthrough, see [TESTING.md](../TESTING.md).
 
@@ -33,14 +35,17 @@ The readiness endpoint checks access to Nickie's user, conversation, and message
 
 `uv.lock` is already in this root, so Render detects and installs `uv`. The SDK source is in the sibling `sdk/` directory. Use Render's native Python runtime because Docker services cannot read files outside their root directory. If using build filters, include both `nickel-agent/**` and `sdk/**` so SDK changes also trigger a deploy. See [Render monorepo support](https://render.com/docs/monorepo-support) and [Render's uv setup](https://render.com/docs/uv-version).
 
-Set these service-specific values in Render's Environment settings:
+The deployed Nickie API is [https://descript-1.onrender.com](https://descript-1.onrender.com). Set these service-specific values in that Render service's Environment settings:
 
-- `GEMINI_API_KEY`, `NICKIE_DATABASE_URL`, and `NICKIE_TOKEN_SECRET`.
-- `NICKEL_API_URL` to the public Nickel API URL from its Render service.
-- `NICKIE_CORS_ORIGINS` to the Nickie frontend origin, currently `https://usenickie.vercel.app`.
-- Descript credentials and identity settings from the Configuration section below. Keep the private key in Render's secret environment values, not in the frontend.
+- `GEMINI_API_KEY`: Google AI Studio API key (or `GOOGLE_API_KEY`).
+- `NICKIE_DATABASE_URL`: Neon pooled URL for the restricted Nickie runtime role.
+- `NICKIE_TOKEN_SECRET`: a randomly generated secret with at least 32 characters.
+- `NICKEL_API_URL=https://descriptnickel.onrender.com`.
+- `NICKEL_AUDIENCE`: exactly the same audience value configured in Nickel's `NICKEL_DESCRIPT_AUDIENCE`.
+- `NICKIE_CORS_ORIGINS=https://usenickie.vercel.app`.
+- Descript identity values from the Configuration section below. Keep the agent private key in Render secrets or on a persistent private disk, never in the frontend.
 
-In the Nickie Vercel project, set `VITE_NICKEL_AGENT_API` to the public URL of this Nickie API service, then redeploy the frontend.
+The frontend already targets this API URL in production. To override it at build time, set `VITE_NICKEL_AGENT_API=https://descript-1.onrender.com` in the Nickie Vercel project's environment variables.
 
 ## Run locally
 
@@ -65,7 +70,7 @@ npm run dev
 ```
 
 Open `http://localhost:5174`.
-Set `VITE_NICKEL_AGENT_API` in `frontend/.env.local` when the backend is not at `http://localhost:8010`. Production builds require this URL; the browser never falls back to localhost outside development.
+Set `VITE_NICKEL_AGENT_API` in `frontend/.env.local` to `http://localhost:8010` for local development. Production defaults to `https://descript-1.onrender.com`; the browser never falls back to localhost outside development.
 
 ## Gemini models
 
@@ -106,14 +111,17 @@ The private key remains in Nickie's local runtime and is never sent to Nickel or
 - `NICKIE_DATABASE_URL`: Nickie's runtime URL for the shared Postgres database, using the restricted `nickie_runtime` role. User accounts and conversation history are stored in the `nickie` schema.
 - `NICKIE_TOKEN_SECRET`: Random secret of at least 32 characters used to sign Nickie user sessions. Keep it private and separate from Nickel's signing secret.
 - `NICKIE_CORS_ORIGINS`: Comma-separated browser origins allowed to call the Nickie API. The default includes `https://usenickie.vercel.app`.
-- `VITE_NICKEL_AGENT_API`: Public Nickie backend URL configured in Vercel's project environment. This is a URL, not a secret.
+- `VITE_NICKEL_AGENT_API`: Public Nickie backend URL; production default is `https://descript-1.onrender.com`. This is a URL, not a secret.
 - `NICKEL_AUDIENCE`: Audience configured for Nickel's Descript platform credential.
-- `DESCRIPT_API_KEY`: Descript developer API key or environment credential.
-- `DESCRIPT_AGENT_ID`: Registered immutable Descript Agent ID.
-- `DESCRIPT_AGENT_PRIVATE_KEY`: Locally held Ed25519 private key.
+- `DESCRIPT_API_URL`: Descript API URL, `https://descript-ffch.onrender.com` in production.
+- `DESCRIPT_API_KEY`: Descript API credential, required when registering Nickie automatically.
+- `DESCRIPT_AGENT_ID` and `DESCRIPT_AGENT_ADDRESS`: Nickie's registered Descript identity. Not needed when identity state is available or created by auto-registration.
+- `DESCRIPT_AGENT_PRIVATE_KEY`: Nickie's Ed25519 private key; required for existing identities unless supplied via a private key file. Keep this secret.
 - `DESCRIPT_AGENT_PRIVATE_KEY_FILE`: Local key-file path.
 - `DESCRIPT_AGENT_IDENTITY_FILE`: Local identity-state path for auto-registration.
 - `DESCRIPT_AUTO_REGISTER`: Set to `true` to register Nickie when no identity is configured.
+- `DESCRIPT_ENVIRONMENT`: Use `production` for the live Descript platform.
+- `DESCRIPT_NETWORK` and `DESCRIPT_RESIDENCE`: Nickie's network and permanent residence when auto-registering.
 
 When auto-registering, Nickie stores its generated key and identity under `.nickel-agent/` with owner-only permissions. Keep that directory on persistent local storage and never publish or send the private key to Nickel or Gemini.
 
