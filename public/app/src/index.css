@@ -781,21 +781,21 @@
   .inbox-workspace-heading p { margin: 4px 0 0; color: #818b99; font-size: 9px; }
   .inbox-scope-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
   .inbox-filter-menu { position: relative; }
-  .inbox-filter-menu > summary { min-height: 32px; list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #e2e5eb; border-radius: 6px; padding: 6px 9px; color: #596273; background: #fff; font-size: 10px; font-weight: 600; white-space: nowrap; }
-  .inbox-filter-menu > summary::-webkit-details-marker { display: none; }
-  .inbox-filter-menu > summary:hover, .inbox-filter-menu[open] > summary { border-color: #cbc8ff; color: #5148c9; background: #f8f7ff; }
-  .inbox-filter-menu > summary svg { width: 12px; height: 12px; }
-  .inbox-filter-menu > summary span { min-width: 16px; border-radius: 99px; padding: 1px 4px; color: #5148c9; background: #eeedff; text-align: center; }
-  .inbox-filter-options { z-index: 30; position: absolute; top: calc(100% + 6px); right: 0; width: min(250px, calc(100vw - 48px)); max-height: 280px; overflow: auto; padding: 8px; border: 1px solid #e2e5eb; border-radius: 8px; background: #fff; box-shadow: 0 12px 28px rgb(20 26 38 / 12%); }
+  .inbox-filter-menu.is-open { z-index: 31; }
+  .inbox-filter-menu > button { min-height: 32px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #e2e5eb; border-radius: 6px; padding: 6px 9px; color: #596273; background: #fff; font-size: 10px; font-weight: 600; white-space: nowrap; }
+  .inbox-filter-menu > button:hover, .inbox-filter-menu > button:focus-visible, .inbox-filter-menu.is-open > button { border-color: #cbc8ff; color: #5148c9; background: #f8f7ff; }
+  .inbox-filter-menu > button svg { width: 12px; height: 12px; }
+  .inbox-filter-menu > button span { min-width: 16px; border-radius: 99px; padding: 1px 4px; color: #5148c9; background: #eeedff; text-align: center; }
+  .inbox-filter-options { z-index: 32; position: absolute; top: 100%; right: 0; width: min(250px, calc(100vw - 48px)); max-height: 280px; overflow: auto; padding: 8px; border: 1px solid #e2e5eb; border-radius: 8px; background: #fff; box-shadow: 0 12px 28px rgb(20 26 38 / 12%); }
   .inbox-filter-options > strong { display: block; padding: 4px 6px 7px; color: #7b8492; font-size: 9px; font-weight: 650; text-transform: uppercase; letter-spacing: .06em; }
   .inbox-filter-options > label { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 5px 6px; border-radius: 5px; color: #303947; font-size: 11px; cursor: pointer; }
   .inbox-filter-options > label:hover { background: #f5f6f8; }
   .inbox-filter-options input { accent-color: #5b55e7; }
   .inbox-filter-options > small { display: block; padding: 7px 6px; color: #818b99; font-size: 10px; }
   .inbox-filter-options > button { margin: 5px 6px 2px; color: #5c55d9; font-size: 10px; font-weight: 600; }
-  .dark .inbox-filter-menu > summary { border-color: #343b48; color: #c4cad4; background: #11151d; }
-  .dark .inbox-filter-menu > summary:hover, .dark .inbox-filter-menu[open] > summary { border-color: #544de0; color: #d3d1ff; background: #1c1b34; }
-  .dark .inbox-filter-menu > summary span { color: #d3d1ff; background: #32305a; }
+  .dark .inbox-filter-menu > button { border-color: #343b48; color: #c4cad4; background: #11151d; }
+  .dark .inbox-filter-menu > button:hover, .dark .inbox-filter-menu > button:focus-visible, .dark .inbox-filter-menu.is-open > button { border-color: #544de0; color: #d3d1ff; background: #1c1b34; }
+  .dark .inbox-filter-menu > button span { color: #d3d1ff; background: #32305a; }
   .dark .inbox-filter-options { border-color: #343b48; background: #11151d; box-shadow: 0 12px 28px rgb(0 0 0 / 32%); }
   .dark .inbox-filter-options > label { color: #e1e4eb; }
   .dark .inbox-filter-options > label:hover { background: #1b202a; }

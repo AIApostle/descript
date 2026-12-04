@@ -28,7 +28,7 @@ const pageDetails: Record<ViewPath, { title: string; subtitle: string }> = {
   '/inboxes': { title: 'Inbox', subtitle: 'Requests delivered across your agents and registered Apps' },
 };
 
-interface InboxFilters {
+export interface InboxFilters {
   apps: Platform[];
   selectedAppIds: string[];
   setSelectedAppIds: Dispatch<SetStateAction<string[]>>;
@@ -36,19 +36,70 @@ interface InboxFilters {
   setSelectedAgentIds: Dispatch<SetStateAction<string[]>>;
 }
 
-function InboxFilterControls({ agents, apps, selectedAgentIds, setSelectedAgentIds, selectedAppIds, setSelectedAppIds, fixedAgentId }: InboxFilters & { agents: Agent[]; fixedAgentId?: string }) {
+export function InboxFilterControls({ agents, apps, selectedAgentIds, setSelectedAgentIds, selectedAppIds, setSelectedAppIds, fixedAgentId }: InboxFilters & { agents: Agent[]; fixedAgentId?: string }) {
+  const [openFilter, setOpenFilter] = useState<'apps' | 'agents' | null>(null);
   const toggleSelection = (current: string[], id: string, set: Dispatch<SetStateAction<string[]>>) => {
     set(current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   };
   return <div className="inbox-scope-filters">
-    <details className="inbox-filter-menu">
-      <summary aria-label="Filter Inbox by Apps"><ListFilter /> Apps{selectedAppIds.length > 0 && <span>{selectedAppIds.length}</span>}<ChevronDown /></summary>
-      <div className="inbox-filter-options"><strong>Registered Apps</strong>{apps.length ? apps.map((app) => <label key={app.id}><input type="checkbox" checked={selectedAppIds.includes(app.id)} onChange={() => toggleSelection(selectedAppIds, app.id, setSelectedAppIds)} /><span>{app.name}</span></label>) : <small>No Apps registered</small>}{selectedAppIds.length > 0 && <button type="button" onClick={() => setSelectedAppIds([])}>Clear Apps</button>}</div>
-    </details>
-    <details className="inbox-filter-menu">
-      <summary aria-label="Filter Inbox by Agents"><ListFilter /> Agents{selectedAgentIds.length > 0 && <span>{selectedAgentIds.length}</span>}<ChevronDown /></summary>
-      <div className="inbox-filter-options"><strong>Registered Agents</strong>{agents.length ? agents.map((agent) => <label key={agent.id}><input type="checkbox" checked={fixedAgentId ? fixedAgentId === agent.id : selectedAgentIds.includes(agent.id)} disabled={Boolean(fixedAgentId)} onChange={() => toggleSelection(selectedAgentIds, agent.id, setSelectedAgentIds)} /><span>{agent.name}</span></label>) : <small>No Agents registered</small>}{selectedAgentIds.length > 0 && <button type="button" onClick={() => setSelectedAgentIds([])}>Clear Agents</button>}</div>
-    </details>
+    <div
+      className={`inbox-filter-menu${openFilter === 'apps' ? ' is-open' : ''}`}
+      onMouseEnter={() => setOpenFilter('apps')}
+      onMouseLeave={() => setOpenFilter(null)}
+      onFocus={() => setOpenFilter('apps')}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpenFilter(null);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') setOpenFilter(null);
+      }}
+    >
+      <button
+        type="button"
+        aria-label="Filter Inbox by Apps"
+        aria-expanded={openFilter === 'apps'}
+        aria-controls="inbox-app-filter-options"
+        onClick={() => setOpenFilter((current) => current === 'apps' ? null : 'apps')}
+      >
+        <ListFilter /> Apps{selectedAppIds.length > 0 && <span>{selectedAppIds.length}</span>}<ChevronDown />
+      </button>
+      {openFilter === 'apps' && (
+        <div className="inbox-filter-options" id="inbox-app-filter-options" role="group" aria-label="Registered Apps">
+          <strong>Registered Apps</strong>
+          {apps.length ? apps.map((app) => <label key={app.id}><input type="checkbox" checked={selectedAppIds.includes(app.id)} onChange={() => toggleSelection(selectedAppIds, app.id, setSelectedAppIds)} /><span>{app.name}</span></label>) : <small>No Apps registered</small>}
+          {selectedAppIds.length > 0 && <button type="button" onClick={() => setSelectedAppIds([])}>Clear Apps</button>}
+        </div>
+      )}
+    </div>
+    <div
+      className={`inbox-filter-menu${openFilter === 'agents' ? ' is-open' : ''}`}
+      onMouseEnter={() => setOpenFilter('agents')}
+      onMouseLeave={() => setOpenFilter(null)}
+      onFocus={() => setOpenFilter('agents')}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpenFilter(null);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') setOpenFilter(null);
+      }}
+    >
+      <button
+        type="button"
+        aria-label="Filter Inbox by Agents"
+        aria-expanded={openFilter === 'agents'}
+        aria-controls="inbox-agent-filter-options"
+        onClick={() => setOpenFilter((current) => current === 'agents' ? null : 'agents')}
+      >
+        <ListFilter /> Agents{selectedAgentIds.length > 0 && <span>{selectedAgentIds.length}</span>}<ChevronDown />
+      </button>
+      {openFilter === 'agents' && (
+        <div className="inbox-filter-options" id="inbox-agent-filter-options" role="group" aria-label="Registered Agents">
+          <strong>Registered Agents</strong>
+          {agents.length ? agents.map((agent) => <label key={agent.id}><input type="checkbox" checked={fixedAgentId ? fixedAgentId === agent.id : selectedAgentIds.includes(agent.id)} disabled={Boolean(fixedAgentId)} onChange={() => toggleSelection(selectedAgentIds, agent.id, setSelectedAgentIds)} /><span>{agent.name}</span></label>) : <small>No Agents registered</small>}
+          {selectedAgentIds.length > 0 && <button type="button" onClick={() => setSelectedAgentIds([])}>Clear Agents</button>}
+        </div>
+      )}
+    </div>
   </div>;
 }
 
